@@ -1,0 +1,47 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+  html,body{margin:0;padding:0;width:164px;height:314px;overflow:hidden;background:#041018;}
+  .card{position:relative;width:164px;height:314px;box-sizing:border-box;padding:20px 16px 14px;
+    background:
+      radial-gradient(120% 55% at 78% 8%, rgba(64,148,176,.55), rgba(11,40,58,0) 60%),
+      radial-gradient(90% 40% at 10% 100%, rgba(24,92,112,.5), rgba(4,16,24,0) 70%),
+      linear-gradient(180deg,#0d2c40 0%,#082130 38%,#041320 70%,#030d15 100%);
+    color:#f3eee2;font-family:"Microsoft YaHei","Noto Sans SC",sans-serif;overflow:hidden;}
+  .ring{position:absolute;right:-46px;top:-38px;width:150px;height:150px;border-radius:50%;
+    border:1px solid rgba(226,184,119,.32);}
+  .ring.r2{right:-84px;top:-76px;width:226px;height:226px;border-color:rgba(226,184,119,.16);}
+  .sun{position:absolute;right:24px;top:22px;width:26px;height:26px;border-radius:50%;
+    background:radial-gradient(circle at 38% 34%,#fdf0cf,#f0cf8d 55%,#d6a75c);box-shadow:0 0 22px rgba(240,207,141,.55);}
+  .mark{position:relative;z-index:2;width:46px;height:46px;margin-top:26px;}
+  .kicker{position:relative;z-index:2;margin-top:12px;font:600 7px/1.5 "Segoe UI",Arial,sans-serif;letter-spacing:.18em;color:#8fb8c9;opacity:.9;white-space:nowrap;}
+  .t1{position:relative;z-index:2;margin-top:8px;font-size:38px;font-weight:800;letter-spacing:.06em;color:#f6f1e5;line-height:1;text-shadow:0 2px 12px rgba(0,0,0,.5);}
+  .t2{position:relative;z-index:2;margin-top:8px;font-size:19px;font-weight:600;letter-spacing:.42em;color:#e2bd7b;line-height:1;}
+  .rule{position:relative;z-index:2;margin-top:12px;width:44px;height:2px;background:linear-gradient(90deg,#e2b877,rgba(226,184,119,0));}
+  .desc{position:relative;z-index:2;margin-top:10px;font-size:9.5px;line-height:1.75;color:rgba(243,238,226,.72);letter-spacing:.04em;}
+  .waves{position:absolute;left:0;right:0;bottom:0;height:96px;}
+  .foot{position:absolute;left:16px;right:16px;bottom:12px;z-index:3;display:flex;justify-content:space-between;align-items:center;
+    font:600 7.5px/1 "Segoe UI",Arial,sans-serif;letter-spacing:.14em;color:rgba(243,238,226,.62);}
+  .foot b{color:#e2bd7b;font-weight:700;letter-spacing:.1em;}
+</style></head><body>
+<div class="card">
+  <div class="ring"></div><div class="ring r2"></div>
+  <div class="sun"></div>
+  <svg class="mark" viewBox="0 0 64 64" fill="none">
+    <path d="M30 6v40" stroke="#e2bd7b" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M34 12c10 9 14 21 13 32H34z" fill="#e2bd7b"/>
+    <path d="M27 19c-8 7-12 18-12 25h12z" fill="#f3eee2" opacity=".92"/>
+    <path d="M15 48h28l-5 8H21z" fill="#0b2334" stroke="#e2bd7b" stroke-width="1.6"/>
+    <path d="M8 59c7 3 13-2 19 1s13 3 20-1" stroke="#6cd7d1" stroke-width="2.4" stroke-linecap="round"/>
+  </svg>
+  <div class="kicker">QINGDAO · FUSHAN BAY</div>
+  <div class="t1">逐风</div>
+  <div class="t2">浮山湾</div>
+  <div class="rule"></div>
+  <div class="desc">写实 3D 无动力帆船<br>自由航行 · 青岛奥帆中心</div>
+  <svg class="waves" viewBox="0 0 164 96" preserveAspectRatio="none">
+    <path d="M0 46 C26 36 40 54 66 46 C92 38 106 56 132 48 C146 44 156 46 164 44 L164 96 L0 96 Z" fill="rgba(14,58,80,.55)"/>
+    <path d="M0 60 C28 50 44 68 72 60 C98 52 116 70 140 62 C150 59 158 60 164 58 L164 96 L0 96 Z" fill="rgba(7,32,48,.8)"/>
+    <path d="M0 76 C30 68 48 82 78 76 C104 70 122 84 146 78 C154 76 160 77 164 75 L164 96 L0 96 Z" fill="#030d15"/>
+  </svg>
+  <div class="foot"><span>FUSHAN BAY SAILING</span><b>v0.1.2</b></div>
+</div>
+</body></html>

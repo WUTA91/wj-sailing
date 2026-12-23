@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">逐风·浮山湾</string>
+    <string name="title_activity_main">逐风·浮山湾</string>
+    <string name="package_name">cn.fushanbay.sailing</string>
+    <string name="custom_url_scheme">cn.fushanbay.sailing</string>
+</resources>

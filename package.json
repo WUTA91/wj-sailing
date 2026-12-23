@@ -1,0 +1,87 @@
+{
+  "name": "fushan-bay-sailing",
+  "productName": "逐风·浮山湾",
+  "version": "0.1.2",
+  "private": true,
+  "description": "写实 3D 无动力帆船自由航行游戏 · 青岛奥帆中心",
+  "author": "WorkBuddy Game Studio",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "electron:dev": "concurrently -k \"vite --port 5173\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "electron:build": "npm run build && electron-builder --win nsis --x64",
+    "android:sync": "npm run build && cap sync android",
+    "android:apk": "cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
+    "@fontsource-variable/noto-sans-sc": "^5.2.8",
+    "@fontsource-variable/noto-serif-sc": "^5.2.8",
+    "@fontsource/barlow-condensed": "^5.2.7",
+    "three": "^0.179.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
+    "@types/three": "^0.179.0",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.0.0",
+    "electron": "^37.2.6",
+    "electron-builder": "^26.0.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.2",
+    "wait-on": "^8.0.4"
+  },
+  "build": {
+    "appId": "cn.fushanbay.sailing",
+    "productName": "逐风·浮山湾",
+    "copyright": "Copyright © 2026 Fushan Bay Sailing",
+    "directories": {
+      "output": "out/windows"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "dist/assets/sky/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "FushanBaySailing-Setup-${version}-x64.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "逐风·浮山湾",
+      "installerLanguages": [
+        "zh_CN"
+      ],
+      "language": "2052",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerSidebar": "build/nsis/sidebar.bmp",
+      "uninstallerSidebar": "build/nsis/uninstallerSidebar.bmp",
+      "installerHeader": "build/nsis/header.bmp",
+      "include": "build/installer.nsh"
+    },
+    "executableName": "FushanBaySailing"
+  }
+}

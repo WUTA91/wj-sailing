@@ -1,0 +1,23 @@
+import { chromium } from 'playwright-core';
+const exe = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const browser = await chromium.launch({ executablePath: exe, headless: true, args: ['--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader','--no-sandbox','--autoplay-policy=no-user-gesture-required'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errs = [];
+page.on('console', m => { if (m.type() === 'error' && !m.text().includes('favicon')) errs.push(m.text().slice(0,200)); });
+page.on('pageerror', e => errs.push('ERR ' + e.message));
+await page.goto('http://localhost:5173/', { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => window.__fushan && !document.getElementById('menu').classList.contains('hidden'), null, { timeout: 150000 });
+await page.click('#btn-sail'); await page.waitForTimeout(2500);
+console.log(await page.evaluate(() => { const g = window.__fushan; return { mode: g.mode, trimState: document.getElementById('hud-trim-state').textContent, trimWarn: document.getElementById('hud-trim-state').classList.contains('warn'), speed: +document.getElementById('hud-speed').textContent, headingPill: true, error: document.getElementById('fatal').textContent }; }));
+// photo toggle + pause + guide + env close chain quickly
+await page.keyboard.press('KeyP'); await page.waitForTimeout(200);
+const photo = await page.evaluate(() => ({ photo: window.__fushan.ui.photoMode }));
+await page.keyboard.press('KeyP'); await page.waitForTimeout(200);
+await page.keyboard.press('KeyB'); await page.waitForTimeout(300);
+const sea = await page.evaluate(() => ({ seaOpen: window.__fushan.ui.seaOpen }));
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+const seaClosed = await page.evaluate(() => ({ seaOpen: window.__fushan.ui.seaOpen, paused: window.__fushan.paused }));
+await page.keyboard.press('KeyR'); await page.waitForTimeout(400);
+const rescue = await page.evaluate(() => ({ z: +window.__fushan.physics.state.z.toFixed(1), x: +window.__fushan.physics.state.x.toFixed(1) }));
+console.log({ photo, sea, seaClosed, rescue, errs: errs.slice(0,5) });
+await browser.close();

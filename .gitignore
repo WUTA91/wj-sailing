@@ -1,0 +1,34 @@
+# dependencies
+node_modules/
+
+# build output & packaged artifacts
+dist/
+out/
+deliverables/
+release/
+*.asar
+
+# local test / screenshot / research scratch
+shots/
+refs/
+searched-images/
+.workbuddy/
+*.log
+
+# environment / OS
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Android generated files & signing secrets
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+android/app/src/main/assets/public/
+android/keystore/
+android/keystore.properties
+*.jks
+*.keystore

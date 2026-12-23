@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#07141c" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="description" content="逐风·浮山湾 —— 写实 3D 无动力帆船自由航行游戏，从青岛奥帆中心启航。" />
+    <title>逐风·浮山湾 | 写实帆船自由航行</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="gl" aria-label="3D 帆船场景"></canvas>
+      <div id="vignette" aria-hidden="true"></div>
+      <div id="grain" aria-hidden="true"></div>
+
+      <!-- LOADING -->
+      <section id="loading" class="screen loading-screen">
+        <div class="loading-inner">
+          <div class="loading-mark">
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <path d="M31 6 L31 46 M31 10 C42 20 46 32 45 44 L31 44 Z M29 18 C20 26 16 36 16 44 L29 44 Z" />
+              <path d="M8 51 C18 55 25 48 32 51 C39 54 47 55 56 50" class="wave" />
+            </svg>
+          </div>
+          <p class="loading-kicker">QINGDAO · FUSHAN BAY · 36°03′N</p>
+          <h1 class="loading-title">逐风<span>浮山湾</span></h1>
+          <p class="loading-sub" id="loading-sub">正在读取风场与浮山湾海况…</p>
+          <div class="loading-bar"><i id="loading-fill"></i></div>
+          <div class="loading-meta">
+            <span id="loading-pct">0%</span>
+            <span>写实 3D 帆船自由航行</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- MAIN MENU -->
+      <section id="menu" class="screen menu hidden">
+        <div class="menu-shade" aria-hidden="true"></div>
+
+        <header class="menu-top">
+          <div class="brand-mini">
+            <span class="brand-glyph">逐</span>
+            <div>
+              <strong>逐风计划</strong>
+              <small>FUSHAN BAY SAILING</small>
+            </div>
+          </div>
+          <div class="menu-top-right">
+            <div class="cond-chip"><i class="dot live"></i><span id="menu-venue-chip">青岛 · 浮山湾 · 奥帆中心</span></div>
+            <div class="cond-chip" id="menu-weather-chip">真风 6.8 m/s · 东北风</div>
+            <button class="icon-btn" id="btn-mute-menu" title="声音开关" aria-label="声音开关">
+              <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zM16 8.5c1.6 1.8 1.6 5.2 0 7M18.8 6c3 3.3 3 8.7 0 12" /></svg>
+            </button>
+          </div>
+        </header>
+
+        <aside class="menu-panel">
+          <p class="eyebrow">写实 3D 无动力帆船 · 自由模式</p>
+          <h1 class="title">
+            <span class="title-cn">逐风</span>
+            <span class="title-bay">浮山湾</span>
+          </h1>
+          <div class="title-rule"><i></i><span>TOWARD THE WIND</span></div>
+          <p class="lead">
+            没有引擎，只有风、帆与船体。从青岛奥帆中心 <b>1 号下水岸线</b> 解缆启航，在实时计算的真风、阵风与涌浪里，读懂海面的每一次呼吸。
+          </p>
+
+          <nav class="menu-nav">
+            <button class="nav-btn primary" id="btn-sail">
+              <span class="nav-no">01</span>
+              <span class="nav-main"><strong>自由航行</strong><small>FREE SAIL · 从 1 号岸线启航</small></span>
+              <span class="nav-arrow">→</span>
+            </button>
+            <button class="nav-btn" id="btn-boats">
+              <span class="nav-no">02</span>
+              <span class="nav-main"><strong>船型与装备</strong><small>OP · TOPPER · ILCA 6 · ILCA 7</small></span>
+              <span class="nav-arrow">→</span>
+            </button>
+            <button class="nav-btn" id="btn-sea">
+              <span class="nav-no">03</span>
+              <span class="nav-main"><strong>海况与风场</strong><small>LIVE WIND · SWELL · SEA STATE</small></span>
+              <span class="nav-arrow">→</span>
+            </button>
+            <button class="nav-btn" id="btn-guide">
+              <span class="nav-no">04</span>
+              <span class="nav-main"><strong>操作指南</strong><small>HOW TO SAIL</small></span>
+              <span class="nav-arrow">→</span>
+            </button>
+          </nav>
+
+          <div class="menu-current">
+            <div class="current-boat" id="menu-current-boat">
+              <span class="mini-label">当前船型</span>
+              <strong id="menu-boat-name">ILCA 7</strong>
+              <small id="menu-boat-meta">7.06 m² 帆面积 · 单人手</small>
+            </div>
+            <div class="current-sea">
+              <span class="mini-label">当前海况</span>
+              <strong id="menu-sea-name">奥帆好风 · 4 级</strong>
+              <small id="menu-sea-meta">真风 6.8 m/s · 涌浪 0.5 m</small>
+            </div>
+          </div>
+        </aside>
+
+        <footer class="menu-bottom">
+          <div class="menu-bottom-left">
+            <label class="mini-select">
+              <span>画质</span>
+              <select id="menu-quality">
+                <option value="auto">自动</option>
+                <option value="high">极致</option>
+                <option value="medium">均衡</option>
+                <option value="low">流畅</option>
+              </select>
+            </label>
+            <label class="mini-select">
+              <span>单位</span>
+              <select id="menu-units">
+                <option value="kn">节 kn</option>
+                <option value="kmh">公里/时 km/h</option>
+                <option value="ms">米/秒 m/s</option>
+              </select>
+            </label>
+            <span class="version">v0.1.2 · 自由模式先行版</span>
+          </div>
+          <div class="menu-bottom-right">
+            <span class="coord">36°03′N · 120°23′E</span>
+            <span class="sep">/</span>
+            <span>固定出发岸：奥帆中心 A 码头</span>
+          </div>
+        </footer>
+
+        <!-- Boat drawer -->
+        <aside id="boat-drawer" class="drawer boat-drawer hidden" aria-label="船型选择">
+          <div class="drawer-head">
+            <div>
+              <p class="eyebrow">船坞 · BOAT HOUSE</p>
+              <h2>选择你的帆船</h2>
+            </div>
+            <button class="close-btn" id="btn-boats-close" aria-label="关闭船型选择">×</button>
+          </div>
+          <div class="boat-cards" id="boat-cards"></div>
+          <div class="boat-detail" id="boat-detail"></div>
+        </aside>
+
+      </section>
+
+      <!-- Sea drawer (shared with menu and sailing) -->
+      <aside id="sea-drawer" class="drawer sea-drawer hidden" aria-label="海况与风场">
+        <div class="drawer-head">
+          <div>
+            <p class="eyebrow">风场 · 海况 · LIVE CONDITIONS</p>
+            <h2>今天的浮山湾</h2>
+          </div>
+          <button class="close-btn" id="btn-sea-close" aria-label="关闭海况设置">×</button>
+        </div>
+        <p class="drawer-note">所有数值都会实时作用于风帆受力、船体横倾、浪高、白浪与航迹。你可以随时改变它，然后看船怎么回应。</p>
+        <div class="sea-presets" id="sea-presets"></div>
+        <div class="sea-controls">
+          <label class="slider-row">
+            <span>真风风速 <b id="val-wind">13.2</b> <span id="val-wind-unit">kn</span></span>
+            <input type="range" id="rng-wind" min="2.6" max="13.5" step="0.1" value="6.8" />
+          </label>
+          <label class="slider-row">
+            <span>风向（来向）<b id="val-dir">42</b>°</span>
+            <input type="range" id="rng-dir" min="0" max="359" step="1" value="42" />
+          </label>
+          <label class="slider-row">
+            <span>涌浪高度 <b id="val-swell">0.50</b> m</span>
+            <input type="range" id="rng-swell" min="0.1" max="1.8" step="0.05" value="0.5" />
+          </label>
+          <label class="slider-row">
+            <span>海况强度 <b id="val-sea">0.55</b></span>
+            <input type="range" id="rng-sea" min="0.15" max="1.15" step="0.01" value="0.55" />
+          </label>
+        </div>
+        <div class="sea-live-readout" id="sea-readout"></div>
+        <div class="sea-legend">
+          <span><i class="swell-dot"></i> 主涌浪来自 155°–170° 外海</span>
+          <span>阵风与风向摆动由实时风场模型生成</span>
+        </div>
+      </aside>
+
+      <!-- HUD -->
+      <section id="hud" class="hud hidden">
+        <div class="hud-top">
+          <div class="hud-brand">
+            <span class="brand-glyph small">逐</span>
+            <div>
+              <strong>自由航行</strong>
+              <small id="hud-venue">青岛奥帆中心 · 1 号岸线</small>
+            </div>
+          </div>
+          <div class="heading-wrap">
+            <canvas id="heading-tape" width="640" height="84"></canvas>
+          </div>
+          <div class="hud-actions">
+            <button class="hud-chip" id="btn-hud-env" title="海况（B）">
+              <svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5" /></svg>
+              <span>海况</span>
+            </button>
+            <button class="hud-chip" id="btn-hud-photo" title="拍照模式（P）">
+              <svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.2" /></svg>
+            </button>
+            <button class="hud-chip" id="btn-hud-pause" title="暂停（Esc）">
+              <svg viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <aside class="hud-left">
+          <div class="speed-card glass">
+            <div class="speed-main">
+              <span class="card-label">对水航速 <small>BOAT SPEED</small></span>
+              <div class="speed-value"><b id="hud-speed">0.0</b><span id="hud-speed-unit">kn</span></div>
+              <div class="speed-sub"><span id="hud-speed-alt">0.0 m/s</span><i></i><span>对地 <b id="hud-sog">0.0</b> <span id="hud-sog-unit">kn</span></span></div>
+            </div>
+            <div class="wind-compass-wrap">
+              <canvas id="compass" width="440" height="440"></canvas>
+            </div>
+            <div class="wind-readout">
+              <div>
+                <span class="mini-label">真风 TRUE WIND</span>
+                <strong><b id="hud-tws">13.2</b> <span id="hud-tws-unit">kn</span> <em id="hud-tws-alt">6.8 m/s</em></strong>
+                <small id="hud-twd">042° 东北风 <i id="hud-gust"></i></small>
+              </div>
+              <div class="wind-readout-right">
+                <span class="mini-label">视风 APPARENT</span>
+                <strong><b id="hud-aws">14.4</b> <span id="hud-aws-unit">kn</span></strong>
+                <small>舷角 <span id="hud-awa">110°</span> · 迎角 <span id="hud-alpha">24°</span></small>
+              </div>
+            </div>
+          </div>
+
+          <div class="trim-card glass">
+            <div class="trim-head">
+              <span class="card-label">帆角 <small>SAIL TRIM</small></span>
+              <button class="mode-pill" id="chip-trim" title="切换自动/手动调帆（F）">自动调帆 <kbd>F</kbd></button>
+            </div>
+            <div class="trim-gauge">
+              <div class="trim-track"><i id="trim-fill"></i><span class="trim-opt" id="trim-opt"></span></div>
+              <div class="trim-scale"><span>收紧 0°</span><span>最佳迎角区</span><span>放松 85°</span></div>
+            </div>
+            <div class="trim-foot">
+              <span>当前帆角 <b id="hud-boom">62°</b></span>
+              <span>帆面迎角 <b id="hud-alpha2">24°</b></span>
+              <span class="trim-state" id="hud-trim-state">受力良好</span>
+            </div>
+          </div>
+
+          <div class="trim-card glass small">
+            <div class="trim-head">
+              <span class="card-label">压舷 <small>CREW HIKE</small></span>
+              <button class="mode-pill" id="chip-crew" title="切换自动/手动压舷（G）">自动压舷 <kbd>G</kbd></button>
+            </div>
+            <div class="heel-row">
+              <div class="heel-track"><i id="heel-fill"></i><span class="heel-center"></span></div>
+              <div class="heel-read"><b id="hud-heel">0°</b><small id="hud-heel-dir">正浮</small></div>
+            </div>
+          </div>
+        </aside>
+
+        <div class="hud-toast" id="hud-toast"></div>
+        <div class="hud-hint" id="hud-hint"></div>
+        <div class="hud-locked hidden" id="hud-locked">拍照模式 · 按 <kbd>P</kbd> 返回</div>
+
+        <div class="hud-bottom-left desktop-hints">
+          <span><kbd>A</kbd><kbd>D</kbd> 操舵</span>
+          <span><kbd>W</kbd><kbd>S</kbd> 调帆</span>
+          <span><kbd>Space</kbd> 换舷</span>
+          <span><kbd>C</kbd> 视角 · <b id="hud-cam-label">追尾</b></span>
+          <span><kbd>R</kbd> 救援</span>
+        </div>
+
+        <div class="hud-bottom-right">
+          <button class="tack-fab" id="btn-tack" title="迎风换舷 / 顺风换舷（Space）">
+            <svg viewBox="0 0 24 24"><path d="M5 19c3-7 6-11 12-14M13 5h5v5M19 19c-3-5-6-8-10-10" /></svg>
+            <span>换舷</span>
+          </button>
+          <button class="round-btn" id="btn-cam" title="切换视角（C）">
+            <svg viewBox="0 0 24 24"><path d="M3 8h3l1.5-2h9L18 8h3v10H3z" /><circle cx="12" cy="13" r="3" /></svg>
+            <span id="btn-cam-label">追尾</span>
+          </button>
+          <button class="round-btn" id="btn-cam-reset" title="视角回正">
+            <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" /></svg>
+            <span>回正</span>
+          </button>
+        </div>
+
+        <!-- Touch controls: floating joysticks (touch anywhere inside a zone) -->
+        <div id="touch-controls" aria-hidden="true">
+          <div class="joy-zone" id="zone-steer" data-zone="steer"><span class="zone-tag">舵 <small>STEER</small></span></div>
+          <div class="joy-zone" id="zone-trim" data-zone="trim"><span class="zone-tag">帆 <small>SHEET</small></span></div>
+          <div class="joy-float" id="float-steer">
+            <div class="joy-ring"></div>
+            <div class="joy-nub" id="joy-steer-nub"></div>
+            <span class="joy-float-tag">舵</span>
+          </div>
+          <div class="joy-float" id="float-trim">
+            <div class="joy-ring"></div>
+            <div class="joy-nub" id="joy-trim-nub"></div>
+            <span class="joy-float-tag" id="float-trim-tag">帆</span>
+          </div>
+          <div class="wind-map" id="wind-map">
+            <canvas id="compass-touch" width="300" height="300"></canvas>
+          </div>
+          <div class="crew-touch" id="crew-touch">
+            <button id="btn-hike-hard">压舷 +</button>
+            <button id="btn-hike-relax">放松 −</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause -->
+      <div id="pause" class="modal hidden" role="dialog" aria-modal="true" aria-label="暂停菜单">
+        <div class="modal-card">
+          <p class="eyebrow">PAUSED · 暂停</p>
+          <h2>海面等你回来</h2>
+          <p class="modal-note" id="pause-note">风还在吹。调整一下，再继续。</p>
+          <div class="pause-grid">
+            <button class="panel-btn" id="btn-resume"><strong>继续航行</strong><small>RESUME · Esc</small></button>
+            <button class="panel-btn" id="btn-pause-env"><strong>海况面板</strong><small>WIND / SWELL / SEA</small></button>
+            <button class="panel-btn" id="btn-pause-guide"><strong>操作指南</strong><small>HOW TO SAIL</small></button>
+            <button class="panel-btn" id="btn-pause-rescue"><strong>救援归位</strong><small>RESCUE · R</small></button>
+            <button class="panel-btn" id="btn-pause-menu"><strong>返回主菜单</strong><small>MAIN MENU</small></button>
+            <button class="panel-btn" id="btn-pause-quit"><strong>退出游戏</strong><small>QUIT</small></button>
+          </div>
+          <div class="pause-settings">
+            <label class="mini-select dark">
+              <span>画质</span>
+              <select id="pause-quality">
+                <option value="auto">自动</option>
+                <option value="high">极致</option>
+                <option value="medium">均衡</option>
+                <option value="low">流畅</option>
+              </select>
+            </label>
+            <label class="mini-select dark">
+              <span>音量</span>
+              <input type="range" id="pause-volume" min="0" max="1" step="0.02" value="0.7" />
+            </label>
+            <label class="mini-select dark">
+              <span>单位</span>
+              <select id="pause-units">
+                <option value="kn">节 kn</option>
+                <option value="kmh">公里/时 km/h</option>
+                <option value="ms">米/秒 m/s</option>
+              </select>
+            </label>
+            <button class="mode-pill" id="pause-mute">声音：开</button>
+            <button class="mode-pill touch-only" id="btn-pause-joystick">自定义摇杆区域</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Guide modal -->
+      <div id="guide" class="modal hidden" role="dialog" aria-modal="true" aria-label="操作指南">
+        <div class="modal-card guide-card">
+          <div class="guide-head">
+            <div>
+              <p class="eyebrow">HOW TO SAIL · 操作指南</p>
+              <h2>先读懂风，再让船走</h2>
+            </div>
+            <button class="close-btn" id="btn-guide-close" aria-label="关闭指南">×</button>
+          </div>
+          <div class="guide-grid">
+            <section>
+              <h3><i>01</i> 操舵与航向</h3>
+              <p><kbd>A</kbd> / <kbd>←</kbd> 向左，<kbd>D</kbd> / <kbd>→</kbd> 向右。手机使用左侧「舵」摇杆。</p>
+              <p>帆船不能直接顶风航行。把船头保持在真风来向的 <b>45° 以外</b>，才有力气前进。正迎风时帆会抖、船会失速。</p>
+            </section>
+            <section>
+              <h3><i>02</i> 调帆与辅助</h3>
+              <p>默认 <b>自动调帆</b> 会持续寻找最佳迎角；按 <kbd>F</kbd> 或点 HUD 的「自动调帆」可切到手动，再用 <kbd>W</kbd> / <kbd>S</kbd>（或右侧「帆」摇杆）收紧与放松。</p>
+              <p>帆角不是越紧越好：太紧会失速，太松会抖帆。HUD 里的帆面迎角会告诉你现在的状态。</p>
+            </section>
+            <section>
+              <h3><i>03</i> 换舷</h3>
+              <p>按 <kbd>Space</kbd> 或点「换舷」，舵手会自动把船带过风向并压回新航向，适合迎风换舷与顺风换舷。</p>
+              <p>手动时请把船头平稳转过风来向；顺风换舷时帆会横扫过船，注意别把船头转得太多。</p>
+            </section>
+            <section>
+              <h3><i>04</i> 压舷与阵风</h3>
+              <p>风越大船越倾斜。默认 <b>自动压舷</b> 会让水手坐向高舷并把身体探出去；按 <kbd>G</kbd> 可切手动，用 <kbd>Q</kbd> 压舷、<kbd>E</kbd> 放松。</p>
+              <p>关注 HUD 的「阵风」提示：阵风到来时帆力会瞬间上升，横倾和航速都会变化，这是真实风场的一部分。</p>
+            </section>
+            <section>
+              <h3><i>05</i> 视角与拍照</h3>
+              <p><kbd>C</kbd> 在追尾、近景、舵手、航拍之间切换；拖动画面环视，滚轮缩放视角。按 <kbd>P</kbd> 隐藏界面进入拍照模式。</p>
+              <p>触屏：拖动画面环视，右侧按钮切换视角与回正。</p>
+            </section>
+            <section>
+              <h3><i>06</i> 卡住了怎么办</h3>
+              <p>如果船头扎进风里失速：向一侧压满舵，或直接按 <kbd>Space</kbd> 使用换舷辅助。需要重新开始时按 <kbd>R</kbd>，由救援艇把船带回安全水域。</p>
+              <p>驶入码头或防波堤会搁浅并损失速度；留意画面提示。</p>
+            </section>
+          </div>
+          <div class="guide-foot">
+            <div class="guide-points">
+              <span><b>迎风 45°</b> 最高、最费力</span>
+              <span><b>横风 90°</b> 最快</span>
+              <span><b>顺风 180°</b> 最放松，帆尽量放松</span>
+            </div>
+            <button class="solid-btn" id="btn-guide-ok">知道了</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rotate hint for portrait phones -->
+      <div id="rotate-hint" class="rotate-hint hidden">
+        <svg viewBox="0 0 48 48"><rect x="14" y="6" width="20" height="36" rx="4" /><path d="M8 30a18 18 0 0 0 26 10M40 28a18 18 0 0 0-8-16" /></svg>
+        <div><strong>横屏航行视野更开阔</strong><span>请旋转设备，或继续以竖屏体验</span></div>
+        <button id="btn-rotate-dismiss">继续</button>
+      </div>
+
+      <!-- Touch joystick zone editor -->
+      <div id="joy-config" class="modal hidden" role="dialog" aria-modal="true" aria-label="自定义摇杆区域">
+        <div class="jc-panel">
+          <div class="jc-head">
+            <div>
+              <p class="eyebrow">JOYSTICK LAYOUT · 自定义摇杆区域</p>
+              <h2>把摇杆区放到你顺手的位置</h2>
+            </div>
+            <button class="solid-btn" id="jc-done">完成</button>
+          </div>
+          <div class="jc-stage" id="jc-stage">
+            <div class="jc-box steer" id="jc-steer">
+              <span class="jc-name">舵区 · 转向</span>
+              <span class="jc-sub">左 / 右拖动控舵</span>
+              <i class="jc-handle" data-handle="steer"></i>
+            </div>
+            <div class="jc-box trim" id="jc-trim">
+              <span class="jc-name">帆区 · 调帆</span>
+              <span class="jc-sub">上推收紧 / 下放松</span>
+              <i class="jc-handle" data-handle="trim"></i>
+            </div>
+            <div class="jc-chip jc-chip-env">海况</div>
+            <div class="jc-chip jc-chip-actions">换舷 · 视角</div>
+            <div class="jc-chip jc-chip-windmap">风向图</div>
+          </div>
+          <div class="jc-foot">
+            <p class="jc-tip">在区域内任意位置按下，摇杆就会出现在手指下方并跟随移动。拖动色块可移动区域，拖右下角圆点可调整大小；区域不要盖住右上角按钮与本页示意控件。</p>
+            <button class="ghost-btn" id="jc-reset">恢复默认布局</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="fatal" class="fatal hidden"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

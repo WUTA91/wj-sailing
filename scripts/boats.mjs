@@ -1,0 +1,34 @@
+import { chromium } from 'playwright-core';
+const exe = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const W = 1440, H = 900;
+const browser = await chromium.launch({ executablePath: exe, headless: true, args: ['--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader','--no-sandbox','--autoplay-policy=no-user-gesture-required','--force-device-scale-factor=1'] });
+const page = await browser.newPage({ viewport: { width: W, height: H } });
+const errs = [];
+page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
+page.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
+await page.goto('http://localhost:5173/', { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => window.__fushan && !document.getElementById('menu').classList.contains('hidden'), null, { timeout: 150000 });
+await page.waitForTimeout(1000);
+const shot = async (name) => { await page.screenshot({ path: `shots/boat-${name}.png` }); };
+const step = async (n) => page.evaluate((n) => { const g = window.__fushan; for (let i = 0; i < n; i++) { g.simTime += 1/60; g.update(1/60); } g.cameraRig.snap(); for (let i = 0; i < 12; i++) { g.simTime += 1/60; g.update(1/60); } }, n);
+for (const id of ['optimist', 'topper', 'ilca6', 'ilca7']) {
+  await page.evaluate(() => { const g = window.__fushan; if (g.mode === 'sailing') g.enterMenu(); });
+  await page.waitForTimeout(500);
+  await page.click('#btn-boats'); await page.waitForTimeout(400);
+  await page.click(`.boat-card[data-id="${id}"]`); await page.waitForTimeout(900);
+  const sel = await page.evaluate(() => ({ spec: window.__fushan.spec.id, active: [...document.querySelectorAll('.boat-card')].filter(e => e.classList.contains('active')).map(e => e.dataset.id) }));
+  console.log('preview', id, JSON.stringify(sel));
+  await page.click('#bd-sail-btn'); await page.waitForTimeout(1500);
+  await shot(`${id}-start`);
+  await page.evaluate(() => { const g = window.__fushan; g.physics.resetAt(18, 235, (180 - (g.settings.sea.windFromDeg + 122)) * Math.PI / 180, 2.3); g.cameraRig.snap(); });
+  await step(260); await page.waitForTimeout(500); await shot(`${id}-chase`);
+  const st = await page.evaluate(() => { const g = window.__fushan; return { id: g.spec.id, kn: +(g.physics.debug.sog * 1.944).toFixed(1), heel: +(g.physics.state.roll * 57.3).toFixed(0), awa: Math.round(g.physics.debug.awaDeg) }; });
+  console.log('sail', JSON.stringify(st));
+  await page.evaluate(() => { const g = window.__fushan; if (!g.ui.photoMode) g.togglePhoto(); g.cameraRig.setMode('close', true); g.cameraRig.snap(); for (let i = 0; i < 10; i++) { g.simTime += 1/60; g.update(1/60); } });
+  await page.waitForTimeout(600); await shot(`${id}-close`);
+  await page.evaluate(() => { const g = window.__fushan; g.cameraRig.setMode('drone', true); g.cameraRig.snap(); for (let i = 0; i < 10; i++) { g.simTime += 1/60; g.update(1/60); } });
+  await page.waitForTimeout(600); await shot(`${id}-drone`);
+  await page.evaluate(() => { const g = window.__fushan; if (g.ui.photoMode) g.togglePhoto(); g.cameraRig.setMode('chase', true); g.cameraRig.snap(); });
+}
+console.log('errors:', errs.filter(e => !e.includes('favicon')).slice(0, 10).join('\n') || 'none');
+await browser.close();
