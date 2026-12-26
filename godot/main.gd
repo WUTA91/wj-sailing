@@ -1,62 +1,181 @@
 extends Node3D
-## Godot P1 slice: ocean + sky + parametric Optimist, ported wave field & boat
-## from the web prototype. Captures chase + tactical (top-down) screenshots
-## after a fixed warm-up so the look can be reviewed from a terminal run.
+## Godot P1 slice v2: the Optimist is now driven by the ported SailingSim
+## (wind field + sail aerodynamics + hull/heel + wave buoyancy + tack assist).
+## Interactive: A/D steer, W/S trim, F auto-trim, G auto-crew, Space tack, C camera.
+## Verification: run with `-- --capture` to autopilot a scripted sail and save stills.
 
 const SHOT_DIR := "D:/WorkBuddy/2026-12-21-20-35-42/shots/"
-const WARMUP_FRAMES := 88
-const CAPTURE_GAP := 8
+const FIXED_DT := 1.0 / 120.0
 
-# Default "奥帆好风 4 级": wind 6.8 m/s, swell 0.5 m, sea state 0.55 (environment.ts).
+# Default sea preset "奥帆好风 4 级": wind 6.8 m/s from 42°, swell 0.5 m, sea state 0.55.
 const WIND_SPEED := 6.8
 const SWELL_M := 0.5
 const SEA_STATE := 0.55
 
-const HEADING := 0.70
-const SPEED := 2.6
+const TARGET_YAW_STBD := 0.803      # 46° -> close reach on starboard tack (AWA ~78°)
+const TARGET_YAW_PORT := -2.27      # mirrored close reach on port tack
 
-var _frame := 0
-var _t := 0.0
+const SimScript = preload("res://sailing_sim.gd")
+var sim = SimScript.new()
 var _waves: Array = []
+var _t := 0.0
+var _frame := 0
 var _ocean_mat: ShaderMaterial
 var _boat: OpModel
 var _cam: Camera3D
+var _top_cam: Camera3D
+var _helm_cam: Camera3D
 var _cam_pos := Vector3.ZERO
 var _cam_look := Vector3.ZERO
+var _cam_mode := 0
+var _hud
+
+var _auto_trim := true
+var _auto_crew := true
+var _tack_latch := false
+var _target_yaw := TARGET_YAW_STBD
+var _autopilot := true
+var _player_idle := 0.0
+var _capture := false
 var _stage := 0
-var _top_cam: Camera3D
+var _capture_top := false
+var _result: Array = []
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a == "--capture":
+			_capture = true
 	_waves = _build_waves()
 	_build_environment()
 	_build_ocean()
 	_boat = OpModel.new()
 	_boat.name = "Optimist"
 	add_child(_boat)
+	sim.reset_at(1.2, -1.0, TARGET_YAW_STBD, 0.0)
 	_build_cameras()
-	add_child(preload("res://hud.gd").new())
+	_hud = preload("res://hud.gd").new()
+	add_child(_hud)
+	_hud.set_sim(sim)
+	_sync_boat()
 
 func _process(delta: float) -> void:
-	var dt := 1.0 / 60.0
-	_t += dt
-	_update_boat()
-	_ocean_mat.set_shader_parameter("sim_time", _t)
-	_ocean_mat.set_shader_parameter("boat_pos", _boat.position)
-	_ocean_mat.set_shader_parameter("boat_yaw", HEADING)
-	_update_chase_camera(delta)
+	if _capture:
+		_update_capture()
+		return
+	var steer := 0.0
+	var trim := 0.0
+	var crew_in := 0.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		steer -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		steer += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		trim += 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		trim -= 1.0
+	if Input.is_key_pressed(KEY_Q):
+		crew_in += 1.0
+	if Input.is_key_pressed(KEY_E):
+		crew_in -= 1.0
+	# Heading-hold autopilot when the player is not steering.
+	if absf(steer) > 0.01:
+		_autopilot = false
+		_player_idle = 0.0
+	else:
+		_player_idle += delta
+		if not _autopilot and _player_idle > 1.2:
+			_target_yaw = sim.yaw
+			_autopilot = true
+	if _autopilot:
+		var err := wrapf(_target_yaw - sim.yaw, -PI, PI)
+		steer = clampf(-(err * 2.4 + sim.yaw_rate * 1.0), -1.0, 1.0)
+	_run_sim(steer, trim, crew_in, _auto_crew)
+	_sync_all(delta)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match (event as InputEventKey).keycode:
+			KEY_F: _auto_trim = not _auto_trim
+			KEY_G: _auto_crew = not _auto_crew
+			KEY_C: _cam_mode = (_cam_mode + 1) % 3
+			KEY_SPACE:
+				if not sim.assist_active:
+					_trigger_tack()
+
+func _trigger_tack() -> void:
+	# Next step gets tack_req = true; autopilot aims for the mirrored close reach.
+	_tack_latch = true
+	_target_yaw = TARGET_YAW_PORT if absf(wrapf(sim.yaw - TARGET_YAW_STBD, -PI, PI)) < 1.2 else TARGET_YAW_STBD
+
+func _run_sim(steer: float, trim: float, crew_in: float, manual_crew_hint: float) -> void:
+	for i in range(2):
+		var tack_req := _tack_latch
+		_tack_latch = false
+		sim.step(FIXED_DT, steer, trim, crew_in, _auto_trim, _auto_crew, tack_req, _t, _waves)
+		_t += FIXED_DT
+
+# ---------------------------------------------------------------- capture mode
+
+func _update_capture() -> void:
 	_frame += 1
-	if _frame == WARMUP_FRAMES:
-		_capture("godot_p1_chase.png")
-	elif _frame == WARMUP_FRAMES + CAPTURE_GAP:
-		_top_cam.current = true
-	elif _frame == WARMUP_FRAMES + CAPTURE_GAP + 3:
-		_capture("godot_p1_top.png")
+	# Autopilot steers toward the current target heading for the whole run.
+	var err := wrapf(_target_yaw - sim.yaw, -PI, PI)
+	var steer := clampf(-(err * 2.4 + sim.yaw_rate * 1.0), -1.0, 1.0)
+	_run_sim(steer, 0.0, 0.0, 0.0)
+	_sync_boat()
+	_sync_camera(1.0 / 60.0)
+	_update_ocean_uniforms()
+	_hud.redraw()
+	if _frame >= 268 and _frame % 48 == 0:
+		print("dbg f=%d yaw=%.0f hdg=%.0f awa=%.0f boat=%.1f luf=%.2f assist=%s flip=%s bear=%s yr=%.2f roll=%.0f" % [_frame, rad_to_deg(sim.yaw), sim.heading_deg(), sim.awa_deg, sim.speed_kn(), sim.luffing, sim.assist_active, sim.assist_flipped, sim.assist_bearing, sim.yaw_rate, rad_to_deg(sim.roll)])
+	if _frame == 250:
+		_save("godot_p2_reach_chase.png")
+	elif _frame == 256:
+		_cam_mode = 1
+	elif _frame == 262:
+		_save("godot_p2_reach_top.png")
+	elif _frame == 268:
+		_cam_mode = 0
+		_trigger_tack()
+	elif _frame == 700:
+		_save("godot_p2_tack_chase.png")
+		_result.append([_frame, sim.speed_kn(), sim.heading_deg(), sim.awa_deg, sim.boom_deg, sim.assist_active, sim.luffing, sim.roll])
+	elif _frame == 706:
+		_cam_mode = 1
+	elif _frame == 712:
+		_save("godot_p2_tack_top.png")
+		_result.append([_frame, sim.speed_kn(), sim.heading_deg(), sim.awa_deg, sim.boom_deg, sim.assist_active, sim.luffing, sim.roll])
+		_cam_mode = 2
+	elif _frame == 720:
+		_save("godot_p2_tack_helm.png")
+		for r in _result:
+			print("sim ", r)
 		get_tree().quit()
 
-func _capture(file: String) -> void:
+func _save(file: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(SHOT_DIR + file)
 	print("captured ", file, " ", img.get_size())
+
+# ---------------------------------------------------------------- sim / visual sync
+
+func _sync_boat() -> void:
+	var b := Basis.from_euler(Vector3(sim.wave_pitch, sim.yaw + PI, sim.roll + sim.wave_roll), EULER_ORDER_YXZ)
+	_boat.transform = Transform3D(b, Vector3(sim.x, sim.heave + 0.02, sim.z))
+	_boat.boom_pivot.rotation.y = sim.boom_signed
+	_boat.rudder_pivot.rotation.y = sim.steer_smoothed * 0.46
+	_update_ocean_uniforms()
+
+func _sync_all(delta: float) -> void:
+	_sync_boat()
+	_sync_camera(delta)
+	_update_ocean_uniforms()
+	_hud.redraw()
+
+func _update_ocean_uniforms() -> void:
+	_ocean_mat.set_shader_parameter("sim_time", _t)
+	_ocean_mat.set_shader_parameter("boat_pos", Vector3(sim.x, 0.0, sim.z))
+	_ocean_mat.set_shader_parameter("boat_yaw", sim.yaw + PI)
 
 # ---------------------------------------------------------------- waves
 
@@ -69,7 +188,6 @@ func _build_waves() -> Array:
 	var swell_amp: float = clampf(SWELL_M, 0.05, 2.2) * 0.48
 	var wf: float = pow(clampf((WIND_SPEED - 2.0) / 10.0, 0.02, 1.2), 1.45)
 	var wind_amp: float = clampf((0.04 + 0.5 * wf) * (0.52 + SEA_STATE * 0.55), 0.035, 0.72)
-	# [dir, amplitude, length, phase, chop]
 	var raw := [
 		[swell_prop, swell_amp, 48.0, 0.0, 0.55],
 		[_rot(swell_prop, 0.42), swell_amp * 0.56, 28.5, 1.73, 0.5],
@@ -90,14 +208,6 @@ func _build_waves() -> Array:
 			"chop": w[4],
 		})
 	return out
-
-func _height_at(x: float, z: float, t: float) -> float:
-	var h := 0.0
-	for w in _waves:
-		var d: Vector2 = w.dir
-		var theta: float = w.k * (d.x * x + d.y * z) - w.omega * t + w.phase
-		h += w.amp * cos(theta)
-	return h
 
 # ---------------------------------------------------------------- scene
 
@@ -140,7 +250,8 @@ func _build_environment() -> void:
 	sun.light_energy = 1.75
 	sun.rotation_degrees = Vector3(-26.0, 104.0, 0.0)
 	sun.shadow_enabled = true
-	sun.shadow_bias = 0.04
+	sun.shadow_bias = 0.08
+	sun.shadow_normal_bias = 2.6
 	sun.directional_shadow_max_distance = 22.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
@@ -168,21 +279,6 @@ func _build_ocean() -> void:
 	ocean.material_override = _ocean_mat
 	add_child(ocean)
 
-func _fwd() -> Vector3:
-	return Vector3(-sin(HEADING), 0.0, -cos(HEADING))
-
-func _update_boat() -> void:
-	var pos := _fwd() * (SPEED * _t)
-	var right := Vector3(cos(HEADING), 0.0, -sin(HEADING))
-	var bow := _height_at(pos.x + _fwd().x * 1.05, pos.z + _fwd().z * 1.05, _t)
-	var stern := _height_at(pos.x - _fwd().x * 1.05, pos.z - _fwd().z * 1.05, _t)
-	var star := _height_at(pos.x + right.x * 0.5, pos.z + right.z * 0.5, _t)
-	var port := _height_at(pos.x - right.x * 0.5, pos.z - right.z * 0.5, _t)
-	var y := (bow + stern + star + port) * 0.25
-	var pitch := atan2(bow - stern, 2.1) * 0.85
-	var roll := atan2(star - port, 1.0) * 0.75 - 0.06  # crew to windward
-	_boat.transform = Transform3D(Basis.from_euler(Vector3(pitch, HEADING, roll), EULER_ORDER_YXZ), Vector3(pos.x, y + 0.02, pos.z))
-
 func _build_cameras() -> void:
 	_cam = Camera3D.new()
 	_cam.name = "Chase"
@@ -197,20 +293,35 @@ func _build_cameras() -> void:
 	_top_cam.near = 0.1
 	_top_cam.far = 3000.0
 	add_child(_top_cam)
-	_top_cam.look_at_from_position(Vector3(0.0, 17.0, 4.2), Vector3(0.0, 0.6, 0.6), Vector3(0, 0, -1))
+	_helm_cam = Camera3D.new()
+	_helm_cam.name = "Helm"
+	_helm_cam.fov = 64.0
+	_helm_cam.near = 0.08
+	_helm_cam.far = 3000.0
+	add_child(_helm_cam)
 
-func _update_chase_camera(delta: float) -> void:
-	var b := _boat.position
-	var basis := Basis(Vector3.UP, HEADING)
-	var desired := b + basis * Vector3(2.55, 2.25, 5.55)
-	var look := b + basis * Vector3(0.05, 1.30, -0.55)
-	if _frame == 0:
-		_cam_pos = desired
-		_cam_look = look
+func _sync_camera(delta: float) -> void:
+	var basis := Basis.from_euler(Vector3(0.0, sim.yaw + PI, 0.0), EULER_ORDER_YXZ)
+	var bp := Vector3(sim.x, sim.heave, sim.z)
+	var desired := bp + basis * Vector3(2.55, 2.25, 5.55)
+	var look := bp + basis * Vector3(0.05, 1.30, -0.55)
+	if _cam_mode == 0:
+		if _frame == 0:
+			_cam_pos = desired
+			_cam_look = look
+		else:
+			var k := 1.0 - exp(-delta * 3.5)
+			_cam_pos = _cam_pos.lerp(desired, k)
+			_cam_look = _cam_look.lerp(look, k)
+		_cam.look_at_from_position(_cam_pos, _cam_look, Vector3.UP)
+		_cam.current = true
+	elif _cam_mode == 1:
+		_top_cam.look_at_from_position(bp + Vector3(0.0, 16.5, 4.5), bp + Vector3(0.0, 0.7, 0.3), Vector3(0, 0, -1))
+		_top_cam.current = true
 	else:
-		var k := 1.0 - exp(-delta * 3.5)
-		_cam_pos = _cam_pos.lerp(desired, k)
-		_cam_look = _cam_look.lerp(look, k)
-	_cam.look_at_from_position(_cam_pos, _cam_look, Vector3.UP)
-	# Keep the tactical camera riding above the boat.
-	_top_cam.look_at_from_position(b + Vector3(0.0, 16.5, 4.5), b + Vector3(0.0, 0.7, 0.3), Vector3(0, 0, -1))
+		# Helm POV: seated on the windward rail looking forward past the mast.
+		var ws: float = -sim.sail_side * 0.40
+		var eye := bp + basis * Vector3(ws, 1.06, 0.42)
+		var tgt := bp + basis * Vector3(ws * 0.72, 1.18, -7.0)
+		_helm_cam.look_at_from_position(eye, tgt, Vector3.UP)
+		_helm_cam.current = true

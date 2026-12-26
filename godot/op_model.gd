@@ -27,6 +27,7 @@ const PEAK_Y := 2.554
 const PEAK_Z := 0.93
 
 var boom_pivot := Node3D.new()
+var rudder_pivot := Node3D.new()
 
 var _hull_mat: StandardMaterial3D
 var _deck_mat: StandardMaterial3D
@@ -474,7 +475,7 @@ func _build_sail() -> void:
 
 func _build_rudder() -> void:
 	var stern_y := y_deck(1.0)
-	var pivot := Node3D.new()
+	var pivot := rudder_pivot
 	pivot.name = "Rudder"
 	pivot.position = Vector3(0.0, stern_y + 0.025, L * 0.5 - 0.008)
 	add_child(pivot)

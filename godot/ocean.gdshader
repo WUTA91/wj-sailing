@@ -147,11 +147,11 @@ void fragment() {
 		float wob = (vnoise(vec2(aft * 0.55, 3.1)) - 0.5) * 0.14;
 		float spread = 0.17 + aft * 0.27;
 		float arm = abs(abs(lp.x + wob) - spread);
-		float arms = smoothstep(0.20, 0.02, arm) * exp(-aft * 0.26);
-		float dash = 0.35 + 0.65 * smoothstep(0.30, 0.72, vnoise(vec2(lp.x * 3.4 + 4.0, lp.y * 1.7 - t * 0.8)) * 0.6 + 0.45 * vnoise(vec2(lp.x * 9.0, lp.y * 4.0)));
-		float churn = smoothstep(0.80, 0.16, length(lp - vec2(0.0, 1.30))) * exp(-aft * 0.50);
+		float arms = smoothstep(0.20, 0.02, arm) * exp(-aft * 0.42) * smoothstep(9.0, 2.5, aft);
+		float dash = 0.25 + 0.75 * smoothstep(0.32, 0.74, vnoise(vec2(lp.x * 3.4 + 4.0, lp.y * 1.7 - t * 0.8)) * 0.6 + 0.45 * vnoise(vec2(lp.x * 9.0, lp.y * 4.0)));
+		float churn = smoothstep(0.80, 0.16, length(lp - vec2(0.0, 1.30))) * exp(-aft * 0.60);
 		float tex = 0.40 + 0.60 * vnoise(vec2(lp.x * 6.0, lp.y * 2.6 - t * 1.1));
-		wake = (arms * 0.34 * dash + churn * 0.48) * tex;
+		wake = (arms * 0.30 * dash + churn * 0.50) * tex;
 	}
 	foam = clamp(foam + ring * 0.24 + wake * 0.85, 0.0, 1.0);
 
