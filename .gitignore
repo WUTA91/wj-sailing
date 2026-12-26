@@ -32,3 +32,6 @@ android/keystore/
 android/keystore.properties
 *.jks
 *.keystore
+
+# Godot import cache
+godot/.godot/
