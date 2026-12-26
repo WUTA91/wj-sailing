@@ -25,6 +25,7 @@ var _boat: OpModel
 var _cam: Camera3D
 var _top_cam: Camera3D
 var _helm_cam: Camera3D
+var _cine_cam: Camera3D
 var _cam_pos := Vector3.ZERO
 var _cam_look := Vector3.ZERO
 var _cam_mode := 0
@@ -97,7 +98,7 @@ func _input(event: InputEvent) -> void:
 		match (event as InputEventKey).keycode:
 			KEY_F: _auto_trim = not _auto_trim
 			KEY_G: _auto_crew = not _auto_crew
-			KEY_C: _cam_mode = (_cam_mode + 1) % 3
+			KEY_C: _cam_mode = (_cam_mode + 1) % 4
 			KEY_SPACE:
 				if not sim.assist_active:
 					_trigger_tack()
@@ -148,6 +149,9 @@ func _update_capture() -> void:
 		_cam_mode = 2
 	elif _frame == 720:
 		_save("godot_p2_tack_helm.png")
+		_cam_mode = 3
+	elif _frame == 732:
+		_save("godot_p2_cinema.png")
 		for r in _result:
 			print("sim ", r)
 		get_tree().quit()
@@ -299,6 +303,12 @@ func _build_cameras() -> void:
 	_helm_cam.near = 0.08
 	_helm_cam.far = 3000.0
 	add_child(_helm_cam)
+	_cine_cam = Camera3D.new()
+	_cine_cam.name = "Cinema"
+	_cine_cam.fov = 34.0
+	_cine_cam.near = 0.08
+	_cine_cam.far = 3000.0
+	add_child(_cine_cam)
 
 func _sync_camera(delta: float) -> void:
 	var basis := Basis.from_euler(Vector3(0.0, sim.yaw + PI, 0.0), EULER_ORDER_YXZ)
@@ -318,10 +328,17 @@ func _sync_camera(delta: float) -> void:
 	elif _cam_mode == 1:
 		_top_cam.look_at_from_position(bp + Vector3(0.0, 16.5, 4.5), bp + Vector3(0.0, 0.7, 0.3), Vector3(0, 0, -1))
 		_top_cam.current = true
-	else:
+	elif _cam_mode == 2:
 		# Helm POV: seated on the windward rail looking forward past the mast.
 		var ws: float = -sim.sail_side * 0.40
 		var eye := bp + basis * Vector3(ws, 1.06, 0.42)
 		var tgt := bp + basis * Vector3(ws * 0.72, 1.18, -7.0)
 		_helm_cam.look_at_from_position(eye, tgt, Vector3.UP)
 		_helm_cam.current = true
+	else:
+		# Cinema: low near the water on the leeward quarter for a hero shot.
+		var ls: float = sim.sail_side * 3.1
+		var ce := bp + basis * Vector3(ls, 0.62, 3.1)
+		var ct := bp + basis * Vector3(0.10, 1.05, -0.15)
+		_cine_cam.look_at_from_position(ce, ct, Vector3.UP)
+		_cine_cam.current = true
