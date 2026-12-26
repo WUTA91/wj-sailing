@@ -4,7 +4,7 @@
 本目录是**换原生引擎（Godot 4.5，Vulkan Forward+ / Mobile）重写**的工作现场，目标是电脑和手机都能稳帧、且画面超过网页版。
 
 当前阶段：**P1 切片**——一条能自己开的 Optimist，真实海面 + 天空 + 风浪物理 + 操舵 / 调帆 / 换舷 + HUD。
-还没有菜单、码头、其他三条船、音效；Windows / Android 导出包尚未产出（导出模板下载中）。
+还没有菜单、码头、其他三条船、音效；**Windows 单文件 exe 已能导出**（`godot/build/windows/FushanBaySailing.exe`，约 100 MB，导出副本见 `deliverables/逐风浮山湾-Godot切片-win64.exe`），Android 导出的构建模板配置还在调。
 
 | 迎风航段（追尾） | 换舷后（追尾） |
 | --- | --- |

@@ -35,3 +35,7 @@ android/keystore.properties
 
 # Godot import cache
 godot/.godot/
+
+# Godot local export presets (contain keystore paths/passwords) + build output
+godot/export_presets.cfg
+godot/build/
