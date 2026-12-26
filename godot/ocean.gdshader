@@ -108,8 +108,8 @@ void fragment() {
 	vec3 L = normalize(sun_dir);
 	float up = clamp(R.y, 0.0, 1.0);
 	vec3 sky_mid = vec3(0.22, 0.40, 0.58);
-	vec3 sky = mix(horizon_color * 0.74, sky_mid * 0.92, smoothstep(0.0, 0.26, up));
-	sky = mix(sky, zenith_color * 0.95, smoothstep(0.25, 0.95, up) * 0.60);
+	vec3 sky = mix(horizon_color * 0.66, sky_mid * 0.92, smoothstep(0.0, 0.17, up));
+	sky = mix(sky, zenith_color * 0.95, smoothstep(0.22, 0.95, up) * 0.62);
 	float sun_dot = max(dot(R, L), 0.0);
 	float sparkle = 0.50 + 1.0 * vnoise(wpos.xz * 6.5 + vec2(t * 1.1, t * 0.7));
 	float spec = (pow(sun_dot, 480.0) * 9.0 + pow(sun_dot, 40.0) * 0.45) * sparkle * (0.35 + 0.65 * nearfade)
