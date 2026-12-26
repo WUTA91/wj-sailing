@@ -4,7 +4,8 @@
 本目录是**换原生引擎（Godot 4.5，Vulkan Forward+ / Mobile）重写**的工作现场，目标是电脑和手机都能稳帧、且画面超过网页版。
 
 当前阶段：**P1 切片**——一条能自己开的 Optimist，真实海面 + 天空 + 风浪物理 + 操舵 / 调帆 / 换舷 + HUD。
-还没有菜单、码头、其他三条船、音效；**Windows 单文件 exe 已能导出**（`godot/build/windows/FushanBaySailing.exe`，约 100 MB，导出副本见 `deliverables/逐风浮山湾-Godot切片-win64.exe`），Android 导出的构建模板配置还在调。
+还没有菜单、码头、其他三条船、音效。
+**Windows 单文件 exe 与 Android APK 均已导出**：副本见 `deliverables/逐风浮山湾-Godot切片-win64.exe`（约 100 MB）与 `deliverables/逐风浮山湾-Godot切片-android.apk`（约 77.6 MB，arm64-v8a，release 签名，包名 `cn.fushanbay.godot`）；Android 尚未真机实测。
 
 | 迎风航段（追尾） | 换舷后（追尾） |
 | --- | --- |
@@ -38,7 +39,31 @@ Godot_v4.5.1-stable_win64_console.exe --path godot --resolution 1280x720 --windo
 | `Space` | 换舷辅助（自动带过风向、回舵、压回新航向，三阶段） |
 | `F` / `G` | 自动调帆 / 自动压舷 开关 |
 | `Q` / `E` | 手动压舷 / 放松（`G` 关掉自动后生效） |
-| `C` | 视角循环：追尾 → 俯视战术 → 舵手 |
+| `C` | 视角循环：追尾 → 俯视战术 → 舵手 → 低机位电影镜头 |
+| `1` / `2` / `3` | 画质档：高（泛光+阴影+全分辨率）/ 中（关泛光，移动端 0.88 倍 3D 分辨率）/ 低（关阴影，0.75 倍分辨率） |
+
+## 性能（实测，本机 i5-12450H + Intel UHD 核显，Vulkan）
+
+基准模式：`-- --bench`（关闭垂直同步，预热 60 帧后统计 300 帧；`--quality=high|medium|low`、`--scale=0.8`、`--no-glow` 等可叠加）：
+
+| 分辨率 | HIGH | MEDIUM | LOW |
+| --- | --- | --- | --- |
+| 1280×720 | 152 fps | 223 fps | 329 fps |
+| 1920×1080 | 78 fps | 122 fps | 179 fps |
+
+- 1920×1080 + Forward Mobile 渲染器 + MEDIUM：137 fps。
+- 已做的优化：
+  - 海面网格从 300×300 均匀平面（18 万三角）换成**以船为中心的径向 LOD 网格**（96 环 × 128 段 ≈ 2.4 万三角，船底约 1 m 网格、远处逐渐变疏），并跟随船移动；同时修掉了「船开出 380 m 后没有海面」的潜在问题。
+  - 三档画质：MEDIUM/LOW 关闭泛光（单泛光就占 1080p 约 3.5 ms）、LOW 再关阴影并把 3D 渲染分辨率降到 0.75；移动设备默认 MEDIUM。
+  - 海面片元着色器加 `quality` 分支：MEDIUM/LOW 用 1 层 3 抽头噪声梯度 + 4 个解析微浪（省掉约 4 次噪声采样），HIGH 保持原双层噪声观感。
+  - 平行光阴影贴图 2048、柔和阴影过滤降为 low（`project.godot`）。
+
+## 安卓导出备忘（本机环境专属，模板不入库）
+
+1. 项目需要 `rendering/textures/vram_compression/import_etc2_astc=true`、`config/icon`、`rendering/renderer/rendering_method.mobile="mobile"`（均已在 `project.godot`）。
+2. 在编辑器中安装 Android Build Template，或把导出模板里的 `android_source.zip` 解压到 `godot/android/build/`，并在 **`godot/android/.build_version`** 写入 `4.5.1.stable`（注意在 `android/` 下，不是 `android/build/` 下）。
+3. `godot/android/build/gradle/wrapper/gradle-wrapper.properties` 的 `distributionUrl` 可指向本机已下载的 Gradle 8.11.1 压缩包；`~/.gradle/init.d/aliyun.gradle` 把 Maven Central / Google / Plugin Portal 重定向到阿里云镜像（本机直连极慢）。
+4. 导出命令：`Godot_v4.5.1-stable_win64_console.exe --headless --path godot --export-release "Android" build/android/FushanBaySailing.apk`（`APPDATA` 指向 D 盘下的 Godot 用户目录，`JAVA_HOME`=JDK21，`ANDROID_HOME`=SDK 35）。本机该命令在出包后会挂住不退出，但 APK 已写完，可用 `apksigner verify` 校验。
 
 ## 已移植的内容（与网页版同源）
 
@@ -58,8 +83,9 @@ Godot_v4.5.1-stable_win64_console.exe --path godot --resolution 1280x720 --windo
 
 ```
 godot/
-├─ project.godot          # 4.5，Forward+，Mobile 渲染器备用
-├─ main.tscn / main.gd    # 场景、输入、自动驾驶、三机位、--capture 自动试航
+├─ project.godot          # 4.5，Forward+（移动端用 Mobile 渲染器）、ETC2/ASTC、阴影 2048
+├─ main.tscn / main.gd    # 场景、输入、自动驾驶、四机位、三档画质、--capture 自动试航、--bench 基准
+├─ icon.png               # 应用图标（导出必需）
 ├─ sailing_sim.gd         # 风场 + 帆船物理 + 换舷辅助（无渲染依赖）
 ├─ op_model.gd            # 参数化 Optimist（船壳/甲板/座舱/帆装/舵/水手）
 ├─ ocean.gdshader         # 海面（顶点 Gerstner + 片元反射/高光/白浪/尾迹/雾化）
@@ -70,7 +96,7 @@ godot/
 
 ## 下一步（按顺序）
 
-1. 导出模板下完（约 1.35 GB，本机下载慢，用 `_godot/dl_templates.py` 分段拉）→ 先出 Windows exe 与 Android APK，真机量帧。
+1. **Android 真机实测**：装 `逐风浮山湾-Godot切片-android.apk`，用 `--bench`（或帧率显示）核对中端机帧率，按数据调 MEDIUM/LOW 默认。
 2. 海面近景继续磨（瓣状高光 / 豆花感）、远处海天过渡。
 3. 补另外三条船（船壳放样参数已在 `specs.ts`，帆贴已导出）。
 4. 菜单 / 暂停 / 教学、音效、单位设置。

@@ -21,6 +21,11 @@ var _waves: Array = []
 var _t := 0.0
 var _frame := 0
 var _ocean_mat: ShaderMaterial
+var _ocean: MeshInstance3D
+var _env: Environment
+var _sun: DirectionalLight3D
+var _quality := 0
+var _quality_names := ["HIGH", "MEDIUM", "LOW"]
 var _boat: OpModel
 var _cam: Camera3D
 var _top_cam: Camera3D
@@ -42,10 +47,46 @@ var _stage := 0
 var _capture_top := false
 var _result: Array = []
 
+# Perf benchmark / quality switches: --bench [--scale=0.8] [--no-glow] [--no-shadow] [--no-ocean] [--no-hud]
+var _bench := false
+var _bench_scale := 1.0
+var _opt_no_glow := false
+var _opt_no_shadow := false
+var _opt_no_ocean := false
+var _opt_no_hud := false
+var _bench_frame := 0
+var _bench_record := false
+var _bench_last := 0
+var _bench_times: Array[float] = []
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--capture":
 			_capture = true
+		elif a == "--bench":
+			_bench = true
+		elif a.begins_with("--scale="):
+			_bench_scale = clampf(float(a.split("=")[1]), 0.3, 1.0)
+		elif a == "--no-glow":
+			_opt_no_glow = true
+		elif a == "--no-shadow":
+			_opt_no_shadow = true
+		elif a == "--no-ocean":
+			_opt_no_ocean = true
+		elif a == "--no-hud":
+			_opt_no_hud = true
+		elif a.begins_with("--quality="):
+			match a.split("=")[1]:
+				"high": _quality = 0
+				"medium": _quality = 1
+				"low": _quality = 2
+	if OS.has_feature("mobile") and _quality == 0:
+		_quality = 1
+	if _bench:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+		if _bench_scale < 1.0:
+			get_viewport().scaling_3d_scale = _bench_scale
 	_waves = _build_waves()
 	_build_environment()
 	_build_ocean()
@@ -54,14 +95,38 @@ func _ready() -> void:
 	add_child(_boat)
 	sim.reset_at(1.2, -1.0, TARGET_YAW_STBD, 0.0)
 	_build_cameras()
-	_hud = preload("res://hud.gd").new()
-	add_child(_hud)
-	_hud.set_sim(sim)
+	if not _opt_no_hud:
+		_hud = preload("res://hud.gd").new()
+		add_child(_hud)
+		_hud.set_sim(sim)
+	_apply_quality(_quality)
 	_sync_boat()
+
+func _apply_quality(level: int) -> void:
+	_quality = clampi(level, 0, 2)
+	if _env != null:
+		_env.glow_enabled = _quality == 0 and not _opt_no_glow
+	if _sun != null:
+		_sun.shadow_enabled = _quality <= 1 and not _opt_no_shadow
+	if _ocean_mat != null:
+		_ocean_mat.set_shader_parameter("quality", _quality)
+	var scale := 1.0
+	if _quality == 2:
+		scale = 0.75
+	elif _quality == 1 and OS.has_feature("mobile"):
+		scale = 0.88
+	if _bench and _bench_scale < 1.0:
+		scale = _bench_scale
+	get_viewport().scaling_3d_scale = scale
+	if _hud != null:
+		_hud.set_quality(_quality_names[_quality])
 
 func _process(delta: float) -> void:
 	if _capture:
 		_update_capture()
+		return
+	if _bench:
+		_bench_step()
 		return
 	var steer := 0.0
 	var trim := 0.0
@@ -99,6 +164,9 @@ func _input(event: InputEvent) -> void:
 			KEY_F: _auto_trim = not _auto_trim
 			KEY_G: _auto_crew = not _auto_crew
 			KEY_C: _cam_mode = (_cam_mode + 1) % 4
+			KEY_1: _apply_quality(0)
+			KEY_2: _apply_quality(1)
+			KEY_3: _apply_quality(2)
 			KEY_SPACE:
 				if not sim.assist_active:
 					_trigger_tack()
@@ -115,6 +183,41 @@ func _run_sim(steer: float, trim: float, crew_in: float, manual_crew_hint: float
 		sim.step(FIXED_DT, steer, trim, crew_in, _auto_trim, _auto_crew, tack_req, _t, _waves)
 		_t += FIXED_DT
 
+# ---------------------------------------------------------------- bench mode
+
+func _bench_step() -> void:
+	var now := Time.get_ticks_usec()
+	if _bench_record:
+		_bench_times.append(float(now - _bench_last) / 1000.0)
+	_bench_last = now
+	_bench_frame += 1
+	var err := wrapf(_target_yaw - sim.yaw, -PI, PI)
+	var steer := clampf(-(err * 2.4 + sim.yaw_rate * 1.0), -1.0, 1.0)
+	_run_sim(steer, 0.0, 0.0, 0.0)
+	_sync_all(1.0 / 60.0)
+	if _bench_frame == 61:
+		_bench_times.clear()
+		_bench_record = true
+		_bench_last = Time.get_ticks_usec()
+	if _bench_frame >= 361:
+		_bench_report()
+		get_tree().quit()
+
+func _bench_report() -> void:
+	var n := _bench_times.size()
+	if n == 0:
+		return
+	var sorted := _bench_times.duplicate()
+	sorted.sort()
+	var sum := 0.0
+	for t in _bench_times:
+		sum += t
+	var avg := sum / float(n)
+	var p50: float = sorted[n / 2]
+	var p95: float = sorted[mini(n - 1, int(n * 0.95))]
+	var mx: float = sorted[n - 1]
+	print("BENCH frames=%d avg=%.2fms fps=%.1f p50=%.2f p95=%.2f max=%.2f cpu_proc=%.2fms scale=%.2f" % [n, avg, 1000.0 / avg, p50, p95, mx, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, _bench_scale])
+
 # ---------------------------------------------------------------- capture mode
 
 func _update_capture() -> void:
@@ -126,7 +229,8 @@ func _update_capture() -> void:
 	_sync_boat()
 	_sync_camera(1.0 / 60.0)
 	_update_ocean_uniforms()
-	_hud.redraw()
+	if _hud != null:
+		_hud.redraw()
 	if _frame >= 268 and _frame % 48 == 0:
 		print("dbg f=%d yaw=%.0f hdg=%.0f awa=%.0f boat=%.1f luf=%.2f assist=%s flip=%s bear=%s yr=%.2f roll=%.0f" % [_frame, rad_to_deg(sim.yaw), sim.heading_deg(), sim.awa_deg, sim.speed_kn(), sim.luffing, sim.assist_active, sim.assist_flipped, sim.assist_bearing, sim.yaw_rate, rad_to_deg(sim.roll)])
 	if _frame == 250:
@@ -166,6 +270,8 @@ func _save(file: String) -> void:
 func _sync_boat() -> void:
 	var b := Basis.from_euler(Vector3(sim.wave_pitch, sim.yaw + PI, sim.roll + sim.wave_roll), EULER_ORDER_YXZ)
 	_boat.transform = Transform3D(b, Vector3(sim.x, sim.heave + 0.02, sim.z))
+	if _ocean != null:
+		_ocean.position = Vector3(sim.x, 0.0, sim.z)
 	_boat.boom_pivot.rotation.y = sim.boom_signed
 	_boat.rudder_pivot.rotation.y = sim.steer_smoothed * 0.46
 	_update_ocean_uniforms()
@@ -174,7 +280,8 @@ func _sync_all(delta: float) -> void:
 	_sync_boat()
 	_sync_camera(delta)
 	_update_ocean_uniforms()
-	_hud.redraw()
+	if _hud != null:
+		_hud.redraw()
 
 func _update_ocean_uniforms() -> void:
 	_ocean_mat.set_shader_parameter("sim_time", _t)
@@ -244,6 +351,7 @@ func _build_environment() -> void:
 	env.glow_strength = 0.85
 	env.glow_bloom = 0.05
 	env.glow_hdr_threshold = 1.1
+	_env = env
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -258,16 +366,51 @@ func _build_environment() -> void:
 	sun.shadow_normal_bias = 2.6
 	sun.directional_shadow_max_distance = 22.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun = sun
 	add_child(sun)
 
+func _build_ocean_mesh() -> ArrayMesh:
+	# Radial LOD grid centred on the boat: ~1 m cells under the hull and
+	# coarser rings towards the fogged horizon (24k tris vs 180k uniform).
+	var rings := 96
+	var segs := 128
+	var rmax := 380.0
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	verts.append(Vector3.ZERO)
+	for i in range(1, rings + 1):
+		var rr := rmax * pow(float(i) / float(rings), 2.2)
+		for j in range(segs):
+			var a := TAU * float(j) / float(segs)
+			verts.append(Vector3(cos(a) * rr, 0.0, sin(a) * rr))
+	for j in range(segs):
+		idx.append(0)
+		idx.append(1 + j)
+		idx.append(1 + (j + 1) % segs)
+	for i in range(1, rings):
+		var inner := 1 + (i - 1) * segs
+		var outer := 1 + i * segs
+		for j in range(segs):
+			var j2 := (j + 1) % segs
+			idx.append(inner + j)
+			idx.append(outer + j)
+			idx.append(inner + j2)
+			idx.append(inner + j2)
+			idx.append(outer + j)
+			idx.append(outer + j2)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return m
+
 func _build_ocean() -> void:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(760.0, 760.0)
-	plane.subdivide_width = 300
-	plane.subdivide_depth = 300
 	var ocean := MeshInstance3D.new()
 	ocean.name = "Ocean"
-	ocean.mesh = plane
+	ocean.mesh = _build_ocean_mesh()
+	ocean.extra_cull_margin = 8.0
 	_ocean_mat = ShaderMaterial.new()
 	_ocean_mat.shader = load("res://ocean.gdshader")
 	var wa := PackedVector4Array()
@@ -281,6 +424,8 @@ func _build_ocean() -> void:
 	_ocean_mat.set_shader_parameter("sun_dir", sun.global_transform.basis.z.normalized())
 	_ocean_mat.set_shader_parameter("sim_time", 0.0)
 	ocean.material_override = _ocean_mat
+	ocean.visible = not _opt_no_ocean
+	_ocean = ocean
 	add_child(ocean)
 
 func _build_cameras() -> void:

@@ -4,9 +4,11 @@ extends CanvasLayer
 
 var _sim
 var _board
+var _quality := "HIGH"
 
 class Board extends Control:
 	var sim
+	var quality := "HIGH"
 	func _draw() -> void:
 		if sim == null:
 			return
@@ -96,7 +98,7 @@ class Board extends Control:
 			draw_string(font, Vector2(vp.x * 0.5 - tw * 0.5, vp.y - 45), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, status_col)
 
 		# ---------- key hints + footer note
-		draw_string(font, Vector2(vp.x - 430, vp.y - 30), "A/D STEER · W/S TRIM · SPACE TACK · C CAM · F/G AUTO", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.95, 0.99, 0.72))
+		draw_string(font, Vector2(vp.x - 520, vp.y - 30), "A/D STEER · W/S TRIM · SPACE TACK · C CAM · F/G AUTO · 1/2/3 QUALITY [%s]" % quality, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.95, 0.99, 0.72))
 
 func set_sim(sim) -> void:
 	_sim = sim
@@ -104,9 +106,16 @@ func set_sim(sim) -> void:
 		_board.sim = sim
 		_board.queue_redraw()
 
+func set_quality(label: String) -> void:
+	_quality = label
+	if _board != null:
+		_board.quality = label
+		_board.queue_redraw()
+
 func _ready() -> void:
 	_board = Board.new()
 	_board.sim = _sim
+	_board.quality = _quality
 	_board.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_board.sim = _sim

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_back, depth_draw_opaque;
+render_mode unshaded, cull_disabled, depth_draw_opaque;
 
 // Six-component Gerstner field, ported 1:1 from the web prototype (waves.ts).
 // waves_a[i] = (dirX, dirZ, amplitude, chop)
@@ -18,6 +18,7 @@ uniform vec3 boat_pos = vec3(0.0);
 uniform float boat_yaw = 0.0;
 uniform float time_scale = 1.0;
 uniform float sim_time = 0.0;
+uniform int quality = 0;  // 0 = high (two noise ripple layers), 1+ = cheap analytic ripples
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -40,6 +41,21 @@ float vnoise(vec2 p) {
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+// Analytic micro-ripple gradient: four directional waves with wavelengths
+// 0.65-2.4 m. Gives the crisp small-scale sun sparkle without hashing.
+vec2 micro_ripples(vec2 p, float t) {
+	vec2 g = vec2(0.0);
+	vec2 d0 = vec2(0.82, 0.57);
+	g += d0 * (0.170 * cos(2.60 * dot(d0, p) + 3.1 * t));
+	vec2 d1 = vec2(-0.48, 0.88);
+	g += d1 * (0.150 * cos(3.93 * dot(d1, p) - 4.3 * t));
+	vec2 d2 = vec2(0.31, -0.95);
+	g += d2 * (0.120 * cos(6.61 * dot(d2, p) + 5.2 * t));
+	vec2 d3 = vec2(-0.90, -0.43);
+	g += d3 * (0.120 * cos(9.70 * dot(d3, p) - 6.0 * t));
+	return g;
+}
+
 float fbm3(vec2 p) {
 	float v = 0.0;
 	float a = 0.5;
@@ -52,7 +68,9 @@ float fbm3(vec2 p) {
 }
 
 void vertex() {
-	vec3 p = VERTEX;
+	// The mesh is a radial LOD grid that follows the boat, so wave phases are
+	// evaluated in world space (MODEL_MATRIX is a pure translation).
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 disp = vec3(0.0);
 	float sx = 0.0;
 	float sz = 0.0;
@@ -65,21 +83,21 @@ void vertex() {
 		float k = waves_b[i].x;
 		float omega = waves_b[i].y;
 		float phase = waves_b[i].z;
-		float theta = k * dot(d, p.xz) - omega * t + phase;
+		float theta = k * dot(d, wp.xz) - omega * t + phase;
 		float s = sin(theta);
 		float c = cos(theta);
 		hsum += amp * c;
 		if (i < 4) {
-			// Short waves (<9 m) alias on the 2.5 m mesh; they are added as
-			// fragment ripples instead of vertex displacement/normals.
+			// Short waves (<9 m) are added as fragment ripples instead of
+			// vertex displacement/normals to avoid aliasing on the outer rings.
 			disp.xz += d * chop * amp * s;
 			disp.y += amp * c;
 			sx += d.x * k * amp * s;
 			sz += d.y * k * amp * s;
 		}
 	}
-	VERTEX = p + disp;
-	wpos = p + disp;
+	VERTEX += disp;
+	wpos = wp + disp;
 	wnrm = normalize(vec3(-sx, 1.0, -sz));
 	vheight = hsum;
 }
@@ -89,16 +107,24 @@ void fragment() {
 	float camdist = length(CAMERA_POSITION_WORLD - wpos);
 	float nearfade = 1.0 - smoothstep(22.0, 105.0, camdist);
 
-	// Fine wind ripples: gradient of two scrolling value-noise layers.
+	// Fine wind ripples. High quality: gradient of two scrolling value-noise
+	// layers (6 noise taps). Lower quality tiers: one 3-tap layer plus four
+	// analytic micro waves (no hashing), noticeably cheaper per pixel.
 	vec2 rp1 = wpos.xz * 1.90 + vec2(t * 0.62, -t * 0.40);
-	vec2 rp2 = wpos.xz * 4.60 + vec2(-t * 0.95, t * 0.58);
 	const float e = 0.50;
 	float n1 = vnoise(rp1);
-	float n2 = vnoise(rp2);
 	vec2 g1 = vec2(vnoise(rp1 + vec2(e, 0.0)) - n1, vnoise(rp1 + vec2(0.0, e)) - n1);
-	vec2 g2 = vec2(vnoise(rp2 + vec2(e, 0.0)) - n2, vnoise(rp2 + vec2(0.0, e)) - n2);
+	vec2 grad = g1 * 0.70;
+	if (quality == 0) {
+		vec2 rp2 = wpos.xz * 4.60 + vec2(-t * 0.95, t * 0.58);
+		float n2 = vnoise(rp2);
+		vec2 g2 = vec2(vnoise(rp2 + vec2(e, 0.0)) - n2, vnoise(rp2 + vec2(0.0, e)) - n2);
+		grad += g2 * 0.55;
+	} else {
+		grad = g1 * 0.55 + micro_ripples(wpos.xz, t);
+	}
 	float rip = 0.35 + 0.65 * nearfade;
-	vec3 N = normalize(wnrm + vec3(g1.x * 0.70 + g2.x * 0.55, 0.0, g1.y * 0.70 + g2.y * 0.55) * rip);
+	vec3 N = normalize(wnrm + vec3(grad.x, 0.0, grad.y) * rip);
 
 	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);
 	float ndv = max(dot(N, V), 0.0);
@@ -111,7 +137,12 @@ void fragment() {
 	vec3 sky = mix(horizon_color * 0.66, sky_mid * 0.92, smoothstep(0.0, 0.17, up));
 	sky = mix(sky, zenith_color * 0.95, smoothstep(0.22, 0.95, up) * 0.62);
 	float sun_dot = max(dot(R, L), 0.0);
-	float sparkle = 0.50 + 1.0 * vnoise(wpos.xz * 6.5 + vec2(t * 1.1, t * 0.7));
+	float sparkle;
+	if (quality == 0) {
+		sparkle = 0.50 + 1.0 * vnoise(wpos.xz * 6.5 + vec2(t * 1.1, t * 0.7));
+	} else {
+		sparkle = 0.58 + 0.42 * sin(wpos.x * 5.3 + wpos.z * 2.9 + t * 2.3) * sin(wpos.z * 6.7 - wpos.x * 3.1 - t * 1.9);
+	}
 	float spec = (pow(sun_dot, 480.0) * 9.0 + pow(sun_dot, 40.0) * 0.45) * sparkle * (0.35 + 0.65 * nearfade)
 		+ pow(sun_dot, 7.0) * 0.05;
 
