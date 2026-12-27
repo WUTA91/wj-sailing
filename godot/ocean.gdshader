@@ -19,6 +19,7 @@ uniform vec3 fog_color : source_color = vec3(0.67, 0.776, 0.844);
 uniform float fog_start = 120.0;
 uniform float fog_end = 320.0;
 uniform float foam_gain = 1.0;
+uniform float ripple_gain = 1.0;
 uniform vec3 boat_pos = vec3(0.0);
 uniform float boat_yaw = 0.0;
 uniform float time_scale = 1.0;
@@ -129,7 +130,7 @@ void fragment() {
 		grad = g1 * 0.55 + micro_ripples(wpos.xz, t);
 	}
 	float rip = 0.35 + 0.65 * nearfade;
-	vec3 N = normalize(wnrm + vec3(grad.x, 0.0, grad.y) * rip);
+	vec3 N = normalize(wnrm + vec3(grad.x, 0.0, grad.y) * rip * ripple_gain);
 
 	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);
 	float ndv = max(dot(N, V), 0.0);

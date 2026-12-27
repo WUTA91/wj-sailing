@@ -37,6 +37,24 @@ var _film_frame := 0
 var _film_anchor_pos := Vector3.ZERO
 var _film_anchor_fwd := Vector3(0, 0, 1)
 var _film_anchor_right := Vector3(1, 0, 0)
+var _look_day := false
+
+# Studio mode (bright product shot for the Apple-ad style cut): --studio=<blue|coral|yellow|mint> [--studio-secs=6]
+var _studio := ""
+var _studio_secs := 6.0
+var _studio_t := 0.0
+var _studio_frame := 0
+var _studio_boat: OpModel
+var _studio_cam: Camera3D
+var _studio_angle := 0.0
+const STUDIO_BG := {
+	"blue": Color(0.24, 0.58, 0.98),
+	"coral": Color(1.0, 0.55, 0.43),
+	"yellow": Color(1.0, 0.81, 0.30),
+	"mint": Color(0.40, 0.86, 0.72),
+	"white": Color(0.94, 0.94, 0.96),
+	"lilac": Color(0.68, 0.60, 0.98),
+}
 var _t := 0.0
 var _frame := 0
 var _ocean_mat: ShaderMaterial
@@ -94,6 +112,12 @@ func _ready() -> void:
 			_opt_no_ocean = true
 		elif a == "--no-hud":
 			_opt_no_hud = true
+		elif a == "--look=day":
+			_look_day = true
+		elif a.begins_with("--studio="):
+			_studio = a.split("=")[1]
+		elif a.begins_with("--studio-secs="):
+			_studio_secs = float(a.split("=")[1])
 		elif a.begins_with("--film="):
 			_film = a.split("=")[1]
 		elif a.begins_with("--film-secs="):
@@ -112,11 +136,21 @@ func _ready() -> void:
 		_quality = 1
 	if _film != "":
 		ProjectSettings.set_setting("editor/movie_writer/mjpeg_quality", 0.93)
-		_wind_speed = 9.2
-		_swell_m = 0.82
-		_sea_state = 0.68
-		sim.wind_scale = 1.32
+		if _look_day:
+			_wind_speed = 7.4
+			_swell_m = 0.62
+			_sea_state = 0.60
+			sim.wind_scale = 1.10
+		else:
+			_wind_speed = 9.2
+			_swell_m = 0.82
+			_sea_state = 0.68
+			sim.wind_scale = 1.32
 		_quality = 0
+	if _studio != "":
+		_studio_secs = maxf(0.5, _studio_secs)
+		call_deferred("_studio_setup")
+		return
 	if _bench:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = 0
@@ -159,6 +193,9 @@ func _apply_quality(level: int) -> void:
 		_hud.set_quality(_quality_names[_quality])
 
 func _process(delta: float) -> void:
+	if _studio != "":
+		_studio_step(delta)
+		return
 	if _film != "":
 		if _film_still < 0.0:
 			_film_step(1.0 / 60.0)
@@ -365,15 +402,33 @@ func _build_waves() -> Array:
 
 func _build_environment() -> void:
 	var film := _film != ""
+	var sunset := film and not _look_day
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.075, 0.185, 0.345) if film else Color(0.070, 0.240, 0.500)
-	sky_mat.sky_horizon_color = Color(0.90, 0.63, 0.41) if film else Color(0.690, 0.800, 0.870)
-	sky_mat.sky_curve = 0.055 if film else 0.10
+	if sunset:
+		sky_mat.sky_top_color = Color(0.075, 0.185, 0.345)
+		sky_mat.sky_horizon_color = Color(0.90, 0.63, 0.41)
+		sky_mat.sky_curve = 0.055
+		sky_mat.ground_bottom_color = Color(0.015, 0.045, 0.060)
+		sky_mat.ground_horizon_color = Color(0.82, 0.58, 0.39)
+		sky_mat.ground_curve = 0.09
+		sky_mat.sun_angle_max = 6.0
+	elif film:
+		sky_mat.sky_top_color = Color(0.150, 0.430, 0.820)
+		sky_mat.sky_horizon_color = Color(0.800, 0.910, 0.980)
+		sky_mat.sky_curve = 0.11
+		sky_mat.ground_bottom_color = Color(0.05, 0.25, 0.35)
+		sky_mat.ground_horizon_color = Color(0.74, 0.88, 0.96)
+		sky_mat.ground_curve = 0.08
+		sky_mat.sun_angle_max = 5.0
+	else:
+		sky_mat.sky_top_color = Color(0.070, 0.240, 0.500)
+		sky_mat.sky_horizon_color = Color(0.690, 0.800, 0.870)
+		sky_mat.sky_curve = 0.10
+		sky_mat.ground_bottom_color = Color(0.02, 0.06, 0.08)
+		sky_mat.ground_horizon_color = Color(0.60, 0.72, 0.81)
+		sky_mat.ground_curve = 0.08
+		sky_mat.sun_angle_max = 4.5
 	sky_mat.sky_energy_multiplier = 1.0
-	sky_mat.ground_bottom_color = Color(0.015, 0.045, 0.060) if film else Color(0.02, 0.06, 0.08)
-	sky_mat.ground_horizon_color = Color(0.82, 0.58, 0.39) if film else Color(0.60, 0.72, 0.81)
-	sky_mat.ground_curve = 0.09 if film else 0.08
-	sky_mat.sun_angle_max = 6.0 if film else 4.5
 	sky_mat.sun_curve = 0.07
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
@@ -382,17 +437,17 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.66 if film else 1.0
-	env.ambient_light_sky_contribution = 0.50 if film else 0.62
-	env.ambient_light_color = Color(0.62, 0.70, 0.84) if film else Color(0.82, 0.88, 0.95)
+	env.ambient_light_energy = 0.66 if sunset else (0.88 if film else 1.0)
+	env.ambient_light_sky_contribution = 0.50 if sunset else (0.62 if film else 0.62)
+	env.ambient_light_color = Color(0.62, 0.70, 0.84) if sunset else (Color(0.86, 0.93, 1.0) if film else Color(0.82, 0.88, 0.95))
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.14 if film else 1.10
+	env.tonemap_exposure = 1.14 if sunset else (1.00 if film else 1.10)
 	env.tonemap_white = 4.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.55 if film else 0.30
-	env.glow_strength = 0.95 if film else 0.85
-	env.glow_bloom = 0.08 if film else 0.05
-	env.glow_hdr_threshold = 0.95 if film else 1.1
+	env.glow_intensity = 0.55 if sunset else (0.34 if film else 0.30)
+	env.glow_strength = 0.95 if sunset else 0.85
+	env.glow_bloom = 0.08 if sunset else (0.06 if film else 0.05)
+	env.glow_hdr_threshold = 0.95 if sunset else (1.05 if film else 1.1)
 	_env = env
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -400,10 +455,14 @@ func _build_environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	if film:
+	if sunset:
 		sun.light_color = Color(1.0, 0.69, 0.41)
 		sun.light_energy = 2.15
 		sun.rotation_degrees = Vector3(-7.0, 63.5, 0.0)
+	elif film:
+		sun.light_color = Color(1.0, 0.96, 0.88)
+		sun.light_energy = 1.55
+		sun.rotation_degrees = Vector3(-36.0, 26.0, 0.0)
 	else:
 		sun.light_color = Color(1.0, 0.94, 0.83)
 		sun.light_energy = 1.75
@@ -470,7 +529,20 @@ func _build_ocean() -> void:
 	var sun: DirectionalLight3D = get_node("Sun")
 	_ocean_mat.set_shader_parameter("sun_dir", sun.global_transform.basis.z.normalized())
 	_ocean_mat.set_shader_parameter("sim_time", 0.0)
-	if _film != "":
+	if _film != "" and _look_day:
+		_ocean_mat.set_shader_parameter("deep_color", Color(0.008, 0.105, 0.205))
+		_ocean_mat.set_shader_parameter("shallow_color", Color(0.030, 0.270, 0.380))
+		_ocean_mat.set_shader_parameter("scatter_color", Color(0.045, 0.330, 0.310))
+		_ocean_mat.set_shader_parameter("zenith_color", Color(0.150, 0.400, 0.780))
+		_ocean_mat.set_shader_parameter("horizon_color", Color(0.800, 0.910, 0.980))
+		_ocean_mat.set_shader_parameter("sky_mid_color", Color(0.360, 0.620, 0.880))
+		_ocean_mat.set_shader_parameter("sun_color", Color(1.0, 0.95, 0.82))
+		_ocean_mat.set_shader_parameter("fog_start", 55.0)
+		_ocean_mat.set_shader_parameter("fog_end", 230.0)
+		_ocean_mat.set_shader_parameter("fog_color", Color(0.80, 0.90, 0.965))
+		_ocean_mat.set_shader_parameter("foam_gain", 0.30)
+		_ocean_mat.set_shader_parameter("ripple_gain", 0.40)
+	elif _film != "":
 		_ocean_mat.set_shader_parameter("deep_color", Color(0.008, 0.052, 0.076))
 		_ocean_mat.set_shader_parameter("shallow_color", Color(0.065, 0.185, 0.205))
 		_ocean_mat.set_shader_parameter("scatter_color", Color(0.20, 0.145, 0.065))
@@ -675,3 +747,131 @@ func _film_preview() -> void:
 	img.save_png(SHOT_DIR + file)
 	print("film still ", file, " ", img.get_size())
 	get_tree().quit()
+
+
+# ---------------------------------------------------------------- studio mode
+
+func _studio_setup() -> void:
+	var bg: Color = STUDIO_BG.get(_studio, STUDIO_BG["blue"])
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = bg
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.94, 0.96, 1.0)
+	env.ambient_light_energy = 0.52
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 4.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.20
+	env.glow_strength = 0.8
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.3
+	_env = env
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	# seamless cyclorama: floor + far backdrop plane share one unshaded material
+	var studio_mat := StandardMaterial3D.new()
+	studio_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	studio_mat.albedo_color = bg
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(600.0, 600.0)
+	var floor_inst := MeshInstance3D.new()
+	floor_inst.mesh = floor_mesh
+	floor_inst.material_override = studio_mat
+	floor_inst.position = Vector3(0.0, -0.86, 0.0)
+	add_child(floor_inst)
+	var back_mesh := PlaneMesh.new()
+	back_mesh.size = Vector2(600.0, 400.0)
+	var back_inst := MeshInstance3D.new()
+	back_inst.mesh = back_mesh
+	back_inst.material_override = studio_mat
+	back_inst.position = Vector3(0.0, 120.0, -60.0)
+	add_child(back_inst)
+
+	# fake soft contact shadow under the boat
+	var sh_img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in range(128):
+		for x in range(128):
+			var dx := (float(x) - 63.5) / 63.5
+			var dy := (float(y) - 63.5) / 63.5
+			var r := sqrt(dx * dx + dy * dy)
+			var a: float = clampf(1.0 - smoothstep(0.15, 1.0, r), 0.0, 1.0)
+			sh_img.set_pixel(x, y, Color(0.04, 0.09, 0.18, a * a * 0.58))
+	var sh_tex := ImageTexture.create_from_image(sh_img)
+	var sh_mesh := PlaneMesh.new()
+	sh_mesh.size = Vector2(4.2, 2.2)
+	var sh_mat := StandardMaterial3D.new()
+	sh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sh_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sh_mat.albedo_texture = sh_tex
+	var sh_inst := MeshInstance3D.new()
+	sh_inst.mesh = sh_mesh
+	sh_inst.material_override = sh_mat
+	sh_inst.position = Vector3(0.10, -0.842, 0.05)
+	add_child(sh_inst)
+
+	# boat
+	_studio_boat = OpModel.new()
+	_studio_boat.name = "StudioBoat"
+	add_child(_studio_boat)
+	_studio_boat.position = Vector3(0.0, 0.16, 0.0)
+	_studio_boat.rotation_degrees = Vector3(0.0, 20.0, 0.0)
+	var sl := _studio_boat.get_node_or_null("Sailor")
+	if sl is Node3D:
+		(sl as Node3D).visible = false
+
+	# three-point light rig
+	var key := DirectionalLight3D.new()
+	key.light_color = Color(1.0, 0.975, 0.94)
+	key.light_energy = 1.95
+	key.rotation_degrees = Vector3(-40.0, -38.0, 0.0)
+	key.shadow_enabled = true
+	key.shadow_bias = 0.06
+	key.shadow_normal_bias = 1.6
+	key.directional_shadow_max_distance = 18.0
+	add_child(key)
+	var fill := DirectionalLight3D.new()
+	fill.light_color = Color(0.86, 0.92, 1.0)
+	fill.light_energy = 0.45
+	fill.rotation_degrees = Vector3(-16.0, 64.0, 0.0)
+	add_child(fill)
+	var rim := DirectionalLight3D.new()
+	rim.light_color = Color(1.0, 1.0, 1.0)
+	rim.light_energy = 1.15
+	rim.rotation_degrees = Vector3(-22.0, 172.0, 0.0)
+	add_child(rim)
+
+	_studio_cam = Camera3D.new()
+	_studio_cam.name = "StudioCam"
+	_studio_cam.fov = 30.0
+	_studio_cam.near = 0.1
+	_studio_cam.far = 200.0
+	add_child(_studio_cam)
+	_studio_cam.current = true
+	# slight depth of field: crisp boat, soft backdrop is already flat
+	_studio_place_camera(0.0)
+
+func _studio_place_camera(t: float) -> void:
+	var u := clampf(t / _studio_secs, 0.0, 1.0)
+	var dist := lerpf(7.6, 7.0, ease(u, 0.4))
+	var elev := deg_to_rad(lerpf(7.0, 9.5, u))
+	var az := 0.0
+	var target := Vector3(0.0, 1.02, 0.0)
+	var pos := target + Vector3(sin(az) * dist * cos(elev), dist * sin(elev), cos(az) * dist * cos(elev))
+	_studio_cam.look_at_from_position(pos, target, Vector3.UP)
+
+func _studio_step(delta: float) -> void:
+	_studio_t += delta
+	_studio_frame += 1
+	# turntable spin (~one turn every 7 s)
+	_studio_boat.rotation.y = deg_to_rad(20.0) + _studio_t * 0.94
+	# gentle floating bob + pitch so it feels alive, not rigid
+	_studio_boat.position.y = 0.16 + 0.025 * sin(_studio_t * 1.7)
+	_studio_boat.rotation.z = 0.035 * sin(_studio_t * 1.25)
+	_studio_place_camera(_studio_t)
+	if _studio_frame >= int(round(_studio_secs * 60.0)):
+		print("studio done ", _studio, " frames=", _studio_frame)
+		get_tree().quit()
