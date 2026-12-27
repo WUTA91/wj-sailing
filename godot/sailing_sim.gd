@@ -37,6 +37,8 @@ const SEA_STATE := 0.55
 const GUSTINESS := 0.78
 const SHIFTINESS := 0.72
 
+var wind_scale := 1.0  # scene wind multiplier (film mode uses a fresher breeze)
+
 var x := 0.0
 var z := 0.0
 var yaw := 0.0
@@ -177,7 +179,8 @@ func _wind_at(px: float, pz: float, t: float) -> Dictionary:
 	var g3 := sin(t * 0.971 + 0.37)
 	var g4 := sin(t * 0.071 - 0.4)
 	var temporal := 0.62 * (0.55 * g1 + 0.28 * g2 + 0.17 * g3) + 0.46 * g4
-	var cell_speed: float = minf(8.5, maxf(1.6, 0.62 * WIND_SPEED))
+	var ws_base: float = WIND_SPEED * wind_scale
+	var cell_speed: float = minf(8.5, maxf(1.6, 0.62 * ws_base))
 	var k1 := 0.055
 	var k2 := 0.118
 	var cell_a := sin(k1 * along - k1 * cell_speed * t + 0.9 + 0.35 * sin(across * 0.021 + t * 0.07))
@@ -187,7 +190,7 @@ func _wind_at(px: float, pz: float, t: float) -> Dictionary:
 	var g := tanh(raw_g * 1.22)
 	var ratio: float = minf(1.48, maxf(0.5, 1.0 + GUSTINESS * (0.25 * g + 0.105 * maxf(0.0, g) * g)))
 	return {
-		"speed": maxf(0.2, WIND_SPEED * ratio),
+		"speed": maxf(0.2, ws_base * ratio),
 		"from_deg": from_deg,
 		"flow_x": flow_x,
 		"flow_z": flow_z,

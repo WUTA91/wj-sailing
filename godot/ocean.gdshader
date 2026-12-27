@@ -11,9 +11,14 @@ uniform vec3 deep_color : source_color = vec3(0.010, 0.080, 0.102);
 uniform vec3 shallow_color : source_color = vec3(0.040, 0.225, 0.255);
 uniform vec3 scatter_color : source_color = vec3(0.040, 0.300, 0.270);
 uniform vec3 zenith_color : source_color = vec3(0.070, 0.240, 0.500);
+uniform vec3 sky_mid_color : source_color = vec3(0.22, 0.40, 0.58);
 uniform vec3 horizon_color : source_color = vec3(0.690, 0.800, 0.870);
 uniform vec3 sun_dir = vec3(-0.45, 0.45, -0.60);
 uniform vec3 sun_color : source_color = vec3(1.0, 0.93, 0.80);
+uniform vec3 fog_color : source_color = vec3(0.67, 0.776, 0.844);
+uniform float fog_start = 120.0;
+uniform float fog_end = 320.0;
+uniform float foam_gain = 1.0;
 uniform vec3 boat_pos = vec3(0.0);
 uniform float boat_yaw = 0.0;
 uniform float time_scale = 1.0;
@@ -133,8 +138,7 @@ void fragment() {
 	vec3 R = reflect(-V, N);
 	vec3 L = normalize(sun_dir);
 	float up = clamp(R.y, 0.0, 1.0);
-	vec3 sky_mid = vec3(0.22, 0.40, 0.58);
-	vec3 sky = mix(horizon_color * 0.66, sky_mid * 0.92, smoothstep(0.0, 0.17, up));
+	vec3 sky = mix(horizon_color * 0.66, sky_mid_color * 0.92, smoothstep(0.0, 0.17, up));
 	sky = mix(sky, zenith_color * 0.95, smoothstep(0.22, 0.95, up) * 0.62);
 	float sun_dot = max(dot(R, L), 0.0);
 	float sparkle;
@@ -159,7 +163,7 @@ void fragment() {
 	float streak = fbm3(vec2(wpos.x * 2.1 + t * 0.22, wpos.z * 0.62 - t * 0.10));
 	float cap = smoothstep(0.52, 0.82, vheight + (streak - 0.52) * 0.22);
 	float lace = smoothstep(0.50, 0.82, vnoise(wpos.xz * 5.2 + vec2(t * 0.16, -t * 0.07)));
-	float foam = cap * (0.25 + 0.75 * lace) * 0.58 * (0.25 + 0.75 * nearfade);
+	float foam = cap * (0.25 + 0.75 * lace) * 0.58 * foam_gain * (0.25 + 0.75 * nearfade);
 
 	// Boat-local coordinates for hull foam and the V-shaped wake.
 	float c = cos(boat_yaw);
@@ -190,8 +194,8 @@ void fragment() {
 	col = mix(col, foam_col, foam * 0.90);
 
 	// Atmospheric fade into the horizon so the far edge of the mesh disappears.
-	float fog = smoothstep(120.0, 320.0, camdist);
-	col = mix(col, horizon_color * 0.97, fog);
+	float fog = smoothstep(fog_start, fog_end, camdist);
+	col = mix(col, fog_color, fog);
 
 	ALBEDO = col;
 }

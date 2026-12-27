@@ -43,3 +43,11 @@ godot/build/
 # Godot Android build template + export artifacts (generated locally, ~1 GB)
 godot/android/
 godot/addons/
+
+# Promo film raw takes / rendered media (large, regenerate locally)
+promo/raw/
+promo/preview/
+promo/check/
+promo/*.mp4
+promo/*.wav
+promo/*.jpg
