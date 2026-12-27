@@ -54,3 +54,9 @@ promo/
 ├─ raw/             # 6 条引擎原始录制（1080p60 MJPEG AVI，约 680 MB，不入库）
 └─ preview/ check/  # 制作期静帧检查（不入库）
 ```
+
+## v2 发布会风配乐版（2026-12-27 追加）
+
+- `deliverables/逐风浮山湾-宣传片-1080p-v2.mp4`（44.93 s，1920×1080，约 53 MB）：画面与 v1 完全相同，只换配乐。
+- 配乐 `promo/make_score_v2.py` → `promo/score_v2.wav`：90 BPM / F 大调 / 17 小节，原创的"发布会产品片"风格——毛毡钢琴八分音符分解和弦、16 分滤波拨弦脉冲、正弦 bass 脉冲、心跳式低频 kick、大/小调色彩铺底（Fmaj9–Bb–Dm9–Cadd9–Gm9）、高频玻璃钟音与 tick、转场 riser/downlifter，40.2 s 处落回 Fmaj9 主和弦并配 sub boom。无采样、无既有旋律，不含任何第三方音乐。
+- 复现：`python promo/make_score_v2.py`，再用 ffmpeg 以 `-c:v copy` 方式把 `promo/score_v2.wav` 混入成片即可（v1 配乐仍保留在 `promo/score.wav`）。
